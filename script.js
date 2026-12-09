@@ -1,28 +1,107 @@
+
 // ========================================
-// SUPABASE CONNECTION
+// SUPABASE CONNECTION AND CLOUD HELPERS
 // ========================================
 
 const SUPABASE_URL = "https://tbtarrrqrdmlmcehhmth.supabase.co";
-
 const SUPABASE_KEY = "sb_publishable_4X4swIY-tkbKqSwhQiWTuQ_PEPE8jZE";
 
-const supabaseClient = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_KEY
-);
+if (!window.supabase || !window.supabase.createClient) {
+    throw new Error("Supabase library did not load. Check the internet connection and index.html script tag.");
+}
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let currentAuthUserId = null;
+let currentProfile = null;
+let cloudReady = false;
 
-console.log("Supabase connected successfully!");
+function showCloudError(error, context) {
+    console.error(context, error);
+    const detail = error?.message || String(error || "Unknown error");
+    alert(context + ": " + detail);
+}
+
+function memberToRow(member, userId) {
+    return {
+        region: member.region || "",
+        district: member.district || "",
+        church: member.church || "",
+        pastor: member.pastor || "",
+        category: member.category || "",
+        last_name: member.lastName || "",
+        first_name: member.firstName || "",
+        middle_name: member.middleName || "",
+        age: String(member.age ?? ""),
+        birthday: member.birthday || null,
+        contact: member.contact || "",
+        address: member.address || "",
+        created_by: userId
+    };
+}
+
+function rowToMember(row) {
+    return {
+        id: row.id,
+        region: row.region,
+        district: row.district,
+        church: row.church,
+        pastor: row.pastor || "",
+        category: row.category,
+        lastName: row.last_name || "",
+        firstName: row.first_name || "",
+        middleName: row.middle_name || "",
+        age: row.age == null ? "" : String(row.age),
+        birthday: row.birthday || "",
+        contact: row.contact || "",
+        address: row.address || ""
+    };
+}
+
+async function loadCloudData() {
+    if (!currentAuthUserId) throw new Error("Please sign in before loading cloud records.");
+    const [membersResult, pastorsResult] = await Promise.all([
+        supabaseClient.from("members").select("*").order("id", { ascending: true }),
+        supabaseClient.from("pastors").select("region,district,church,pastor_name")
+    ]);
+    if (membersResult.error) throw membersResult.error;
+    if (pastorsResult.error) throw pastorsResult.error;
+    const members = (membersResult.data || []).map(rowToMember);
+    const pastors = {};
+    (pastorsResult.data || []).forEach(row => {
+        pastors[row.region + "|" + row.district + "|" + row.church] = row.pastor_name || "";
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(members));
+    localStorage.setItem(PASTOR_KEY, JSON.stringify(pastors));
+    cloudReady = true;
+    return { members, pastors };
+}
+
+async function saveCloudPastor(region, district, church, pastorName) {
+    const payload = { region, district, church, pastor_name: pastorName || "" };
+    const { error } = await supabaseClient.from("pastors").upsert(payload, {
+        onConflict: "region,district,church"
+    });
+    if (error) throw error;
+}
+
+async function migrateLegacyLocalDataIfCloudEmpty(legacyMembers, legacyPastors) {
+    const { count, error } = await supabaseClient.from("members").select("id", { count: "exact", head: true });
+    if (error) throw error;
+    if ((count || 0) > 0) return;
+    if (legacyMembers.length) {
+        const rows = legacyMembers.map(member => memberToRow(member, currentAuthUserId));
+        const { error: insertError } = await supabaseClient.from("members").insert(rows);
+        if (insertError) throw insertError;
+    }
+    for (const [key, pastorName] of Object.entries(legacyPastors)) {
+        const [region, district, church] = key.split("|");
+        if (region && district && church) await saveCloudPastor(region, district, church, pastorName);
+    }
+    await loadCloudData();
+}
+
 // ========================================
 // PASSWORD SETTINGS
 // ========================================
-
-const RECORDS_PASSWORD = "COG2026";
-
-const ADMIN_ACCOUNTS = [
-    {username:"admin",password:"COG2026"},
-    {username:"admin2",password:"COG2027"},
-    {username:"admin3",password:"COG2028"}
-];
 
 const MEMBER_ACCOUNTS_KEY = "cogMemberAccounts";
 const ACTIVE_SESSION_KEY = "cogActiveSession";
@@ -312,189 +391,107 @@ function toggleFieldPassword(inputId,buttonId) {
 // LOGIN
 // ========================================
 
-document.getElementById("loginForm").addEventListener("submit",function(e) {
-
+document.getElementById("loginForm").addEventListener("submit", async function(e) {
     e.preventDefault();
-
     const username = document.getElementById("loginUsername").value.trim();
     const password = document.getElementById("loginPassword").value;
-
-    const admin = ADMIN_ACCOUNTS.find(a =>
-        a.username.toLowerCase() === username.toLowerCase() &&
-        a.password === password
-    );
-
-    if(admin) {
-
-        currentRole = "admin";
-        currentMemberAccountId = null;
-        recordsUnlocked = true;
-
-        this.reset();
-
-        document.getElementById("loginError").style.display = "none";
-
-        applyRolePermissions();
-        saveActiveSession();
-        showPage("homePage");
-
-        return;
+    const errorBox = document.getElementById("loginError");
+    errorBox.style.display = "none";
+    try {
+        if (username.includes("@")) {
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email: username, password });
+            if (error) throw error;
+            const { data: profile, error: profileError } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", data.user.id).single();
+            if (profileError) throw profileError;
+            if (profile.role !== "admin") { await supabaseClient.auth.signOut(); throw new Error("This account is not an administrator."); }
+            currentRole = "admin"; currentProfile = profile; currentAuthUserId = data.user.id;
+            currentMemberAccountId = null; recordsUnlocked = true;
+        } else {
+            const { data, error } = await supabaseClient.functions.invoke("cog-member-auth", { body: { action: "login", username, password } });
+            if (error) throw error;
+            if (data?.error) throw new Error(data.error);
+            if (!data?.session?.access_token || !data?.session?.refresh_token) throw new Error("Member login did not return a valid session.");
+            const { data: sessionData, error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+            if (sessionError) throw sessionError;
+            const { data: profile, error: profileError } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", sessionData.user.id).single();
+            if (profileError) throw profileError;
+            if (profile.role !== "member") { await supabaseClient.auth.signOut(); throw new Error("This account is not a member account."); }
+            currentRole = "member"; currentProfile = profile; currentAuthUserId = sessionData.user.id;
+            currentMemberAccountId = sessionData.user.id; recordsUnlocked = false;
+        }
+        const legacyMembers = getMembers();
+        const legacyPastors = getPastors();
+        await loadCloudData();
+        if (currentRole === "admin") await migrateLegacyLocalDataIfCloudEmpty(legacyMembers, legacyPastors);
+        this.reset(); applyRolePermissions(); saveActiveSession();
+        showPage(currentRole === "admin" ? "homePage" : "registerPage");
+    } catch (error) {
+        console.error("Login failed:", error);
+        errorBox.textContent = error.message || "Incorrect username/email or password.";
+        errorBox.style.display = "block";
     }
-
-    const member = getAccounts().find(a =>
-        a.username.toLowerCase() === username.toLowerCase() &&
-        a.password === password
-    );
-
-    if(member) {
-
-        currentRole = "member";
-        currentMemberAccountId = member.id;
-        recordsUnlocked = false;
-
-        this.reset();
-
-        document.getElementById("loginError").style.display = "none";
-
-        applyRolePermissions();
-        saveActiveSession();
-
-        showPage(
-            member.mustChangePassword
-                ? "resetPasswordPage"
-                : "registerPage"
-        );
-
-        return;
-    }
-
-    document.getElementById("loginError").style.display = "block";
 });
 
 // ========================================
 // CREATE ACCOUNT
 // ========================================
 
-document.getElementById("createAccountForm").addEventListener("submit",function(e) {
-
+document.getElementById("createAccountForm").addEventListener("submit", async function(e) {
     e.preventDefault();
-
     const fullName = document.getElementById("newFullName").value.trim();
-    const username = document.getElementById("newUsername").value.trim();
+    const username = document.getElementById("newUsername").value.trim().toLowerCase();
     const password = document.getElementById("newPassword").value;
     const confirmPassword = document.getElementById("confirmPassword").value;
-
     const message = document.getElementById("createAccountMessage");
-
-    message.style.display = "block";
-    message.style.color = "#c62828";
-
-    if(username.length < 4 || username.length > 30) {
-        message.textContent = "Username must be 4 to 30 characters long.";
-        return;
-    }
-
-    if(password.length < 6) {
-        message.textContent = "Password must be at least 6 characters long.";
-        return;
-    }
-
-    if(password !== confirmPassword) {
-        message.textContent = "Passwords do not match.";
-        return;
-    }
-
-    const accounts = getAccounts();
-
-    if(accounts.some(a =>
-        a.username.toLowerCase() === username.toLowerCase()
-    )) {
-        message.textContent =
-            "That username is already taken. Please choose another.";
-        return;
-    }
-
-    accounts.push({
-        id:Date.now(),
-        fullName,
-        username,
-        password,
-        mustChangePassword:false
-    });
-
-    saveAccounts(accounts);
-
-    this.reset();
-
-    message.style.color = "#087443";
-    message.textContent =
-        "Account created successfully! You can now log in.";
+    message.style.display = "block"; message.style.color = "#c62828";
+    if (username.length < 4 || username.length > 30 || !/^[a-z0-9_]+$/.test(username)) { message.textContent = "Username must be 4–30 characters using lowercase letters, numbers, or underscores."; return; }
+    if (password.length < 8) { message.textContent = "Password must be at least 8 characters long."; return; }
+    if (password !== confirmPassword) { message.textContent = "Passwords do not match."; return; }
+    try {
+        const { data, error } = await supabaseClient.functions.invoke("cog-member-auth", { body: { action: "register", fullName, username, password } });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+        if (data?.session?.access_token && data?.session?.refresh_token) {
+            const { error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+            if (sessionError) throw sessionError;
+            const { data: profileData } = await supabaseClient.auth.getUser();
+            currentAuthUserId = profileData.user?.id || data.user?.id || null;
+            const { data: profile } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", currentAuthUserId).single();
+            currentProfile = profile; currentRole = "member"; currentMemberAccountId = currentAuthUserId; recordsUnlocked = false;
+            await loadCloudData(); applyRolePermissions(); saveActiveSession();
+            this.reset(); message.style.color = "#087443"; message.textContent = "Account created successfully! You are now logged in.";
+            showPage("registerPage");
+        } else {
+            this.reset(); message.style.color = "#087443"; message.textContent = "Account created successfully! You can now log in.";
+        }
+    } catch (error) { console.error("Registration failed:", error); message.textContent = error.message || "Could not create your account."; }
 });
 
 // ========================================
 // RESET MEMBER PASSWORD
 // ========================================
 
-document.getElementById("resetPasswordForm").addEventListener("submit",function(e) {
-
+document.getElementById("resetPasswordForm").addEventListener("submit", async function(e) {
     e.preventDefault();
-
-    if(currentRole !== "member" || currentMemberAccountId === null) {
-        alert("Please log in again.");
-        logout();
-        return;
-    }
-
     const password = document.getElementById("resetNewPassword").value;
     const confirm = document.getElementById("resetConfirmPassword").value;
     const message = document.getElementById("resetPasswordMessage");
-
     message.style.display = "block";
-
-    if(password.length < 6) {
-        message.textContent =
-            "Your new password must contain at least 6 characters.";
-        return;
-    }
-
-    if(password !== confirm) {
-        message.textContent =
-            "The passwords do not match. Please try again.";
-        return;
-    }
-
-    const accounts = getAccounts();
-
-    const account = accounts.find(
-        a => a.id === currentMemberAccountId
-    );
-
-    if(!account || !account.mustChangePassword) {
-        alert("Account verification failed. Please log in again.");
-        logout();
-        return;
-    }
-
-    account.password = password;
-    account.mustChangePassword = false;
-
-    saveAccounts(accounts);
-
-    this.reset();
-
-    message.style.display = "none";
-
-    alert("Your password has been changed successfully!");
-
-    showPage("registerPage",{replaceHistory:true});
+    if (password.length < 8) { message.textContent = "Your new password must contain at least 8 characters."; return; }
+    if (password !== confirm) { message.textContent = "The passwords do not match."; return; }
+    const { error } = await supabaseClient.auth.updateUser({ password });
+    if (error) { message.textContent = error.message; return; }
+    this.reset(); message.style.display = "none"; alert("Your password has been changed successfully!"); showPage("registerPage", { replaceHistory: true });
 });
 
 // ========================================
 // LOGOUT
 // ========================================
 
-function logout() {
+async function logout() {
 
+    await supabaseClient.auth.signOut();
+    currentAuthUserId = null; currentProfile = null; cloudReady = false;
     sessionStorage.removeItem(ACTIVE_SESSION_KEY);
     sessionStorage.removeItem(CURRENT_PAGE_KEY);
 
@@ -529,23 +526,8 @@ function logout() {
 // ========================================
 
 function openPasswordModal() {
-
-    if(currentRole !== "admin") {
-        alert("Access denied. Please log in as an administrator.");
-        return;
-    }
-
-    const overlay = document.getElementById("passwordOverlay");
-    const input = document.getElementById("recordsPassword");
-
-    overlay.classList.add("show");
-
-    input.value = "";
-    input.type = "password";
-
-    document.getElementById("passwordError").style.display = "none";
-
-    setTimeout(() => input.focus(),100);
+    if (currentRole !== "admin") { alert("Access denied. Please log in as an administrator."); return; }
+    showPage("recordsPage");
 }
 
 function closePasswordModal() {
@@ -561,24 +543,7 @@ function togglePasswordVisibility() {
     input.type = input.type === "password" ? "text" : "password";
 }
 
-document.getElementById("passwordForm").addEventListener("submit",function(e) {
-
-    e.preventDefault();
-
-    if(document.getElementById("recordsPassword").value === RECORDS_PASSWORD) {
-
-        recordsUnlocked = true;
-
-        closePasswordModal();
-        showPage("recordsPage");
-
-    } else {
-
-        document.getElementById("passwordError").style.display = "block";
-
-        document.getElementById("recordsPassword").select();
-    }
-});
+document.getElementById("passwordForm").addEventListener("submit", function(e) { e.preventDefault(); closePasswordModal(); });
 
 document.getElementById("passwordOverlay").addEventListener("click",function(e) {
 
@@ -848,6 +813,27 @@ document.getElementById("memberForm").addEventListener("submit",function(e) {
     }
 
     saveMembers(members);
+    const recordIdToSave = editingId;
+
+    (async () => {
+        try {
+            if (!currentAuthUserId) throw new Error("Your login session has expired. Please log in again.");
+            if (currentRole === "admin" && recordIdToSave) {
+                const row = memberToRow(member, currentAuthUserId); delete row.id;
+                const { error } = await supabaseClient.from("members").update(row).eq("id", recordIdToSave);
+                if (error) throw error;
+            } else {
+                const { error } = await supabaseClient.from("members").insert(memberToRow(member, currentAuthUserId));
+                if (error) throw error;
+            }
+            if (currentRole === "admin") await saveCloudPastor(region, district, church, pastor);
+            await loadCloudData();
+            if (document.getElementById("recordsPage").classList.contains("active")) displaySelectedChurch();
+        } catch (error) {
+            showCloudError(error, "Could not save the record to the shared database");
+            // Keep the browser copy so the user's entry is not silently discarded.
+        }
+    })();
 
     const message = document.getElementById("message");
 
@@ -1179,10 +1165,12 @@ function deleteMember(id) {
 
     if(!confirm("Are you sure you want to delete this member?")) return;
 
-    saveMembers(
-        getMembers().filter(m => m.id !== id)
-    );
-
+    saveMembers(getMembers().filter(m => m.id !== id));
+    (async () => {
+        const { error } = await supabaseClient.from("members").delete().eq("id", id);
+        if (error) { showCloudError(error, "Could not delete the shared record"); return; }
+        await loadCloudData(); displaySelectedChurch();
+    })();
     displaySelectedChurch();
 }
 
@@ -2427,9 +2415,38 @@ async function importMembershipFile() {
             "\n\nContinue and save these changes?"
         )) return;
 
-        saveMembers(updatedMembers);
+        // Import safely into Supabase without deleting records that are not in this file.
+        // Existing cloud rows are updated by their UUID; new rows are inserted.
+        for (const item of prepared) {
+            const row = memberToRow(item.member, currentAuthUserId);
+            const existingId = item.existing ? String(item.existing.id || "") : "";
+            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existingId);
 
-        savePastors(pastors);
+            if (isUuid) {
+                // Keep the original creator attribution when updating an existing record.
+                delete row.created_by;
+                const { error: updateError } = await supabaseClient
+                    .from("members")
+                    .update(row)
+                    .eq("id", existingId);
+                if (updateError) throw updateError;
+            } else {
+                const { error: insertError } = await supabaseClient
+                    .from("members")
+                    .insert(row);
+                if (insertError) throw insertError;
+            }
+        }
+
+        // Pastor changes are upserted independently and do not remove other churches.
+        for (const [pastorKey, pastorName] of Object.entries(pastors)) {
+            const [pastorRegion, pastorDistrict, pastorChurch] = pastorKey.split("|");
+            if (pastorRegion && pastorDistrict && pastorChurch) {
+                await saveCloudPastor(pastorRegion, pastorDistrict, pastorChurch, pastorName);
+            }
+        }
+
+        await loadCloudData();
 
         fileInput.value = "";
 
@@ -2471,88 +2488,31 @@ updateRegistrationPastor();
 // RESTORE SESSION
 // ========================================
 
-(function restoreSessionAndPage() {
-
-    let saved = null;
-
+(async function restoreSessionAndPage() {
     try {
-
-        saved = JSON.parse(
-            sessionStorage.getItem(ACTIVE_SESSION_KEY) || "null"
-        );
-
-    } catch(e) {
-
-        saved = null;
-    }
-
-    if(saved && saved.role === "admin") {
-
-        currentRole = "admin";
-
-        currentMemberAccountId = null;
-
-        recordsUnlocked = true;
-
-    } else if(saved && saved.role === "member") {
-
-        const account = getAccounts().find(
-            a => a.id === saved.accountId
-        );
-
-        if(account) {
-
-            currentRole = "member";
-
-            currentMemberAccountId = account.id;
-
-            recordsUnlocked = false;
-
-        } else {
-
-            sessionStorage.removeItem(ACTIVE_SESSION_KEY);
-
-            sessionStorage.removeItem(CURRENT_PAGE_KEY);
-        }
-
-    } else {
-
-        sessionStorage.removeItem(ACTIVE_SESSION_KEY);
-
-        sessionStorage.removeItem(CURRENT_PAGE_KEY);
-    }
-
-    applyRolePermissions();
-
-    let target = "loginPage";
-
-    if(currentRole === "admin") {
-
+        const { data: { session }, error } = await supabaseClient.auth.getSession();
+        if (error) throw error;
+        if (!session) { currentRole = null; currentAuthUserId = null; showPage("loginPage", { replaceHistory: true }); return; }
+        currentAuthUserId = session.user.id;
+        const { data: profile, error: profileError } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", session.user.id).single();
+        if (profileError) throw profileError;
+        currentProfile = profile; currentRole = profile.role;
+        if (!['admin','member'].includes(currentRole)) throw new Error("Your account role is not valid.");
+        currentMemberAccountId = currentRole === "member" ? session.user.id : null;
+        recordsUnlocked = currentRole === "admin";
+        const legacyMembers = getMembers();
+        const legacyPastors = getPastors();
+        await loadCloudData();
+        if (currentRole === "admin") await migrateLegacyLocalDataIfCloudEmpty(legacyMembers, legacyPastors);
+        applyRolePermissions();
         const savedPage = sessionStorage.getItem(CURRENT_PAGE_KEY);
-
-        const allowed = [
-            "homePage",
-            "registerPage",
-            "recordsPage",
-            "manageAccountsPage",
-            "excelCsvPage"
-        ];
-
-        target = allowed.includes(savedPage)
-            ? savedPage
-            : "homePage";
-
-    } else if(currentRole === "member") {
-
-        const account = getAccounts().find(
-            a => a.id === currentMemberAccountId
-        );
-
-        target = account && account.mustChangePassword
-            ? "resetPasswordPage"
-            : "registerPage";
+        const allowedAdmin = ["homePage","registerPage","recordsPage","manageAccountsPage","excelCsvPage"];
+        const target = currentRole === "admin" ? (allowedAdmin.includes(savedPage) ? savedPage : "homePage") : "registerPage";
+        showPage(target, { replaceHistory: true });
+    } catch (error) {
+        console.error("Session restore failed:", error);
+        await supabaseClient.auth.signOut();
+        currentRole = null; currentAuthUserId = null; currentProfile = null; cloudReady = false;
+        showPage("loginPage", { replaceHistory: true });
     }
-
-    showPage(target,{replaceHistory:true});
-
 })();
