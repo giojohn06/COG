@@ -1,0 +1,771 @@
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f6f7f7;
+    margin: 0;
+    padding: 20px;
+    color: #222;
+}
+
+header {
+    background: #173b63;
+    color: white;
+    padding: 15px 25px;
+    text-align: center;
+    border-radius: 10px;
+    margin-bottom: 25px;
+    display: grid;
+    grid-template-columns: 110px 1fr 110px;
+    align-items: center;
+}
+
+.header-logo {
+    width: 100px;
+    height: 100px;
+    object-fit: contain;
+    justify-self: start;
+}
+
+.header-content {
+    text-align: center;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 24px;
+}
+
+header p {
+    color: #dce8f5;
+    margin: 1%;
+    font-size: 19px;
+    margin-bottom: 0;
+}
+
+.container {
+    max-width: 1400px;
+    margin: auto;
+}
+
+.page {
+    display: none;
+}
+
+.page.active {
+    display: block;
+}
+
+/* MENU */
+
+.menu-container {
+    max-width: 650px;
+    margin: 70px auto;
+    background: white;
+    padding: 40px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.08);
+    text-align: center;
+}
+
+.menu-container h2 {
+    color: #173b63;
+    margin-top: 0;
+}
+
+.menu-container p {
+    color: #667085;
+    margin-bottom: 30px;
+}
+
+.menu-button {
+    display: block;
+    width: 100%;
+    padding: 18px;
+    margin-top: 15px;
+    border: 0;
+    border-radius: 8px;
+    background: #087443;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.menu-button:hover {
+    background: #065b34;
+}
+
+.menu-button.records {
+    background: #173b63;
+}
+
+.menu-button.records:hover {
+    background: #24598d;
+}
+
+.home-bottom-buttons {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 35px;
+}
+
+.home-bottom-buttons button {
+    width: auto;
+    padding: 9px 15px;
+    font-size: 12px;
+    border-radius: 6px;
+    margin: 0;
+}
+
+#excelCsvButton {
+    background: #087443;
+}
+
+.home-bottom-buttons .logout-button {
+    background: #9b2525;
+}
+
+/* NAVIGATION */
+
+.navigation-buttons {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.back-button,
+.view-button {
+    color: white;
+    border: 0;
+    padding: 12px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.back-button {
+    background: #173b63;
+}
+
+.back-button:hover {
+    background: #24598d;
+}
+
+.view-button {
+    background: #087443;
+}
+
+.view-button:hover {
+    background: #065b34;
+}
+
+.logout-button {
+    background: #9b2525;
+    color: white;
+    border: 0;
+    padding: 12px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.logout-button:hover {
+    background: #7e1d1d;
+}
+
+/* PANELS */
+
+.panel {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.06);
+    margin-bottom: 20px;
+}
+
+.section-title {
+    color: #173b63;
+    border-bottom: 2px solid #e5edf5;
+    padding-bottom: 12px;
+    margin-top: 0;
+}
+
+.subtitle {
+    color: #667085;
+    font-size: 14px;
+}
+
+.selection-grid {
+    display: grid;
+    grid-template-columns: repeat(3,1fr);
+    gap: 16px;
+    background: #f3f7fb;
+    padding: 20px;
+    border-radius: 8px;
+    margin: 20px 0;
+}
+
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+label {
+    font-size: 13px;
+    font-weight: bold;
+    color: #173b63;
+}
+
+input,
+select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccd5df;
+    border-radius: 6px;
+    font-size: 14px;
+    background: white;
+}
+
+select {
+    cursor: pointer;
+    color: #222;
+    scroll-margin-top: 100px;
+    user-select: none;
+}
+
+select:disabled {
+    background: #eef1f4;
+    color: #667085;
+    cursor: not-allowed;
+}
+
+select:focus {
+    outline: 2px solid #24598d;
+    border-color: #24598d;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2,1fr);
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.form-field.full {
+    grid-column: 1/-1;
+}
+
+.primary-button {
+    width: 100%;
+    background: #087443;
+    color: white;
+    border: 0;
+    padding: 14px;
+    border-radius: 7px;
+    font-size: 15px;
+    font-weight: bold;
+    margin-top: 20px;
+    cursor: pointer;
+}
+
+.primary-button:hover {
+    background: #065b34;
+}
+
+.message {
+    display: none;
+    background: #e5f5ec;
+    color: #087443;
+    padding: 12px;
+    margin-top: 15px;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+/* RECORDS */
+
+.records-selection {
+    background: #f3f7fb;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.category-card {
+    background: white;
+    border: 1px solid #d6e0ec;
+    border-radius: 9px;
+    padding: 16px;
+    margin-bottom: 15px;
+}
+
+.category-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.category-header h3 {
+    color: #173b63;
+    font-size: 18px;
+    margin: 12px 0;
+}
+
+.count-badge {
+    background: #e8f0f8;
+    color: #173b63;
+    padding: 6px 13px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.empty-message {
+    font-size: 14px;
+    margin-top: 20px;
+    color: #667085;
+}
+
+.member-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 15px;
+}
+
+.member-table {
+    width: 100%;
+    min-width: 850px;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.member-table th,
+.member-table td {
+    border: 1px solid #d6e0ec;
+    padding: 10px;
+    text-align: left;
+}
+
+.member-table th {
+    background: #f2f5f9;
+    color: #173b63;
+}
+
+.member-table tr:nth-child(even) {
+    background: #f9fbfd;
+}
+
+.edit-button,
+.delete-button,
+.reset-button {
+    color: white;
+    border: 0;
+    border-radius: 5px;
+    padding: 7px 10px;
+    margin: 2px;
+    cursor: pointer;
+}
+
+.edit-button {
+    background: #24598d;
+}
+
+.delete-button {
+    background: #c62828;
+}
+
+.reset-button {
+    background: #087443;
+}
+
+.category-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.category-button {
+    flex: 1 1 140px;
+    padding: 13px 18px;
+    border: 1px solid #cbd8e6;
+    border-radius: 8px;
+    background: white;
+    color: #173b63;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.category-button:hover,
+.category-button.active {
+    background: #173b63;
+    color: white;
+    border-color: #173b63;
+}
+
+.member-search {
+    display: none;
+    margin: 18px 0;
+}
+
+.member-search.visible {
+    display: block;
+}
+
+.member-search input {
+    max-width: 520px;
+}
+
+.church-total-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+    margin-top: 15px;
+    padding: 12px 18px;
+    color: #173b63;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+.church-total-footer strong {
+    background: #e8f0f8;
+    color: #173b63;
+    padding: 8px 18px;
+    border-radius: 20px;
+    font-size: 13px;
+}
+
+#recordsDisplay {
+    scroll-margin-top: 25px;
+}
+
+/* PASSWORD */
+
+.password-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.5);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.password-overlay.show {
+    display: flex;
+}
+
+.password-modal {
+    width: 100%;
+    max-width: 390px;
+    background: white;
+    padding: 28px;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.18);
+    text-align: center;
+}
+
+.password-modal h2 {
+    color: #173b63;
+    margin: 0 0 8px;
+    font-size: 21px;
+}
+
+.password-modal p {
+    color: #667085;
+    font-size: 14px;
+    margin: 0 0 18px;
+}
+
+.password-input-container,
+.password-field {
+    position: relative;
+    width: 100%;
+}
+
+.password-input-container {
+    margin-top: 12px;
+}
+
+.password-input-container input {
+    padding: 12px 44px 12px 12px;
+}
+
+.password-field input {
+    padding-right: 46px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+    border: 0;
+    background: transparent;
+    color: #667085;
+    cursor: pointer;
+}
+
+.password-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.password-actions button {
+    flex: 1;
+    padding: 11px;
+    border: 0;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.password-unlock {
+    background: #087443;
+    color: white;
+}
+
+.password-cancel {
+    background: #e9eef3;
+    color: #173b63;
+}
+
+.password-error {
+    display: none;
+    color: #c62828;
+    font-size: 13px;
+    margin-top: 10px;
+    text-align: left;
+}
+
+/* LOGIN */
+
+.login-container {
+    max-width: 430px;
+    margin: 65px auto;
+    background: white;
+    padding: 32px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.08);
+}
+
+.login-container h2 {
+    text-align: center;
+    color: #173b63;
+    margin-top: 0;
+}
+
+.login-container p {
+    text-align: center;
+    color: #667085;
+    font-size: 14px;
+}
+
+.login-container .form-field {
+    margin-top: 18px;
+}
+
+.login-error {
+    display: none;
+    color: #c62828;
+    font-size: 13px;
+    margin-top: 12px;
+}
+
+.account-link {
+    display: block;
+    margin-top: 18px;
+    text-align: center;
+    color: #087443;
+    font-size: 14px;
+    font-weight: bold;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.account-link:hover {
+    text-decoration: underline;
+}
+
+/* ACCOUNT MANAGEMENT */
+
+.account-management-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.06);
+}
+
+.account-management-table {
+    width: 100%;
+    min-width: 720px;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin-top: 18px;
+}
+
+.account-management-table th,
+.account-management-table td {
+    border: 1px solid #d6e0ec;
+    padding: 11px;
+    text-align: left;
+}
+
+.account-management-table th {
+    background: #f2f5f9;
+    color: #173b63;
+}
+
+.account-management-table tr:nth-child(even) {
+    background: #f9fbfd;
+}
+
+.account-search {
+    margin: 18px 0;
+    max-width: 520px;
+}
+
+.account-actions {
+    white-space: nowrap;
+}
+
+/* EXCEL */
+
+.excel-card {
+    background: #f8fafc;
+    border: 1px solid #d6e0ec;
+    border-radius: 9px;
+    padding: 20px;
+    margin: 18px 0;
+}
+
+.excel-card h3 {
+    color: #173b63;
+    margin-top: 0;
+}
+
+.excel-card .view-button {
+    margin: 5px 5px 5px 0;
+}
+
+.excel-card .primary-button {
+    margin-top: 15px;
+}
+
+#excelPreview {
+    max-height: 500px;
+    overflow: auto;
+}
+
+#excelPreview table {
+    min-width: 1200px;
+}
+
+.excel-note {
+    background: #e8f0f8;
+    color: #173b63;
+    border-radius: 7px;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.report-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.report-buttons button {
+    margin: 0;
+}
+
+/* RESPONSIVE */
+
+@media(max-width:750px) {
+    .selection-grid,
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .form-field.full {
+        grid-column: auto;
+    }
+}
+
+@media(max-width:600px) {
+    body {
+        padding: 10px;
+    }
+
+    header {
+        grid-template-columns: 65px 1fr 65px;
+        padding: 12px;
+    }
+
+    .header-logo {
+        width: 60px;
+        height: 60px;
+    }
+
+    header h1 {
+        font-size: 15px;
+    }
+
+    header p {
+        font-size: 10px;
+    }
+
+    .menu-container {
+        padding: 25px;
+        margin: 30px auto;
+    }
+
+    .navigation-buttons {
+        gap: 8px;
+    }
+
+    .back-button,
+    .view-button {
+        font-size: 13px;
+        padding: 11px 12px;
+    }
+
+    .home-bottom-buttons {
+        margin-top: 28px;
+    }
+
+    .home-bottom-buttons button {
+        padding: 8px 11px;
+        font-size: 11px;
+    }
+}

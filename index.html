@@ -1,0 +1,434 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COG Database</title>
+<link rel="icon" type="image/png" href="COG.png">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+
+<body>
+
+<header>
+    <img src="COG.png" alt="Church of God Global Community Mission Logo" class="header-logo">
+    <div class="header-content">
+        <h1>COG GLOBAL COMMUNITY MISSION INC.</h1>
+        <p>DATABASE</p>
+    </div>
+    <div></div>
+</header>
+
+<div class="container">
+
+<!-- LOGIN PAGE -->
+<section id="loginPage" class="page active">
+<div class="login-container">
+<h2>Church Membership Login</h2>
+<p>Please log in to continue.</p>
+
+<form id="loginForm">
+<div class="form-field">
+<label for="loginUsername">Username</label>
+<input type="text" id="loginUsername" placeholder="Enter username" required autocomplete="username">
+</div>
+
+<div class="form-field">
+<label for="loginPassword">Password</label>
+<div class="password-field">
+<input type="password" id="loginPassword" placeholder="Enter password" required autocomplete="current-password">
+<button type="button" class="password-toggle" id="toggleLoginPassword" onclick="toggleFieldPassword('loginPassword','toggleLoginPassword')" aria-label="Show password">◉</button>
+</div>
+</div>
+
+<div id="loginError" class="login-error">Incorrect username or password. Please try again.</div>
+<button type="submit" class="primary-button">Log In</button>
+</form>
+
+<a class="account-link" onclick="showPage('createAccountPage')">Create a Member Account</a>
+</div>
+</section>
+
+<!-- CREATE ACCOUNT -->
+<section id="createAccountPage" class="page">
+<div class="login-container">
+<h2>Create Member Account</h2>
+<p>Create your own account to register church members.</p>
+
+<form id="createAccountForm">
+<div class="form-field">
+<label for="newFullName">Full Name</label>
+<input type="text" id="newFullName" required maxlength="80" placeholder="Enter your full name">
+</div>
+
+<div class="form-field">
+<label for="newUsername">Username</label>
+<input type="text" id="newUsername" required minlength="4" maxlength="30" placeholder="Create a username" autocomplete="username">
+</div>
+
+<div class="form-field">
+<label for="newPassword">Password</label>
+<div class="password-field">
+<input type="password" id="newPassword" required minlength="6" placeholder="Create a password (at least 6 characters)" autocomplete="new-password">
+<button type="button" class="password-toggle" id="toggleNewPassword" onclick="toggleFieldPassword('newPassword','toggleNewPassword')">◉</button>
+</div>
+</div>
+
+<div class="form-field">
+<label for="confirmPassword">Confirm Password</label>
+<div class="password-field">
+<input type="password" id="confirmPassword" required minlength="6" placeholder="Re-enter your password" autocomplete="new-password">
+<button type="button" class="password-toggle" id="toggleConfirmPassword" onclick="toggleFieldPassword('confirmPassword','toggleConfirmPassword')">◉</button>
+</div>
+</div>
+
+<div id="createAccountMessage" class="message" role="status"></div>
+<button type="submit" class="primary-button">Create Account</button>
+<button type="button" class="back-button" style="width:100%;margin-top:12px" onclick="showPage('loginPage')">Back to Login</button>
+</form>
+</div>
+</section>
+
+<!-- RESET PASSWORD -->
+<section id="resetPasswordPage" class="page">
+<div class="login-container">
+<h2>Set a New Password</h2>
+<p>Your administrator has reset your password. Please create a new password before continuing.</p>
+
+<form id="resetPasswordForm">
+<div class="form-field">
+<label for="resetNewPassword">New Password</label>
+<div class="password-field">
+<input type="password" id="resetNewPassword" required minlength="6" placeholder="Enter your new password">
+<button type="button" class="password-toggle" onclick="toggleFieldPassword('resetNewPassword','toggleResetNewPassword')" id="toggleResetNewPassword">◉</button>
+</div>
+</div>
+
+<div class="form-field">
+<label for="resetConfirmPassword">Confirm New Password</label>
+<div class="password-field">
+<input type="password" id="resetConfirmPassword" required minlength="6" placeholder="Confirm your new password">
+<button type="button" class="password-toggle" onclick="toggleFieldPassword('resetConfirmPassword','toggleResetConfirmPassword')" id="toggleResetConfirmPassword">◉</button>
+</div>
+</div>
+
+<div id="resetPasswordMessage" class="login-error"></div>
+<button type="submit" class="primary-button">Save New Password</button>
+</form>
+</div>
+</section>
+
+<!-- HOME -->
+<section id="homePage" class="page">
+<div class="menu-container">
+<h2>Welcome to Church Membership Database</h2>
+<p>Select an option below to continue.</p>
+
+<button class="menu-button" onclick="showPage('registerPage')">Register Member</button>
+<button class="menu-button records" id="homeRecordsButton" style="display:none" onclick="showPage('recordsPage')">Membership Records</button>
+<button class="menu-button" id="manageAccountsButton" style="background:#24598d;display:none" onclick="showPage('manageAccountsPage')">Manage Member Accounts</button>
+
+<div class="home-bottom-buttons">
+<button class="view-button" id="excelCsvButton" style="display:none" onclick="showPage('excelCsvPage')">Excel / CSV</button>
+<button class="logout-button" onclick="logout()">Log Out</button>
+</div>
+</div>
+</section>
+
+<!-- REGISTER -->
+<section id="registerPage" class="page">
+<div class="navigation-buttons">
+<button class="back-button" id="registerBackMenuButton" onclick="showPage('homePage')">Back to Menu</button>
+<button class="view-button" id="registrationRecordsButton" onclick="showPage('recordsPage')">View Records</button>
+<button class="logout-button" onclick="logout()">Log Out</button>
+</div>
+
+<div class="panel">
+<h2 class="section-title">Register Church Member</h2>
+<p class="subtitle">Enter the member's information below.</p>
+
+<form id="memberForm">
+<div class="selection-grid">
+
+<div class="form-field">
+<label for="regRegion">Region</label>
+<select id="regRegion" required>
+<option value="" disabled selected>Select Region</option>
+<option>Region 1</option>
+<option>Region 2</option>
+<option>Region 3</option>
+<option>Region 4</option>
+<option>Region 5</option>
+<option>Region 6</option>
+</select>
+</div>
+
+<div class="form-field">
+<label for="regDistrict">District</label>
+<select id="regDistrict" required>
+<option value="">Select District</option>
+</select>
+</div>
+
+<div class="form-field">
+<label for="regChurch">Church</label>
+<select id="regChurch" required>
+<option value="">Select Church</option>
+</select>
+</div>
+
+</div>
+
+<div class="form-field">
+<label for="regPastor">Pastor</label>
+<input type="text" id="regPastor" placeholder="Enter pastor's name">
+</div>
+
+<div class="form-grid">
+
+<div class="form-field">
+<label for="category">Category</label>
+<select id="category" required>
+<option value="" disabled selected>Select Category</option>
+<option>Children</option>
+<option>Youth</option>
+<option>Women</option>
+<option>Men</option>
+</select>
+</div>
+
+<div class="form-field">
+<label for="lastName">Last Name</label>
+<input type="text" id="lastName" required>
+</div>
+
+<div class="form-field">
+<label for="firstName">First Name</label>
+<input type="text" id="firstName" required>
+</div>
+
+<div class="form-field">
+<label for="middleName">Middle Name</label>
+<input type="text" id="middleName">
+</div>
+
+<div class="form-field">
+<label for="age">Age</label>
+<input type="number" id="age" min="0" required>
+</div>
+
+<div class="form-field">
+<label for="birthday">Birthday</label>
+<input type="date" id="birthday" required>
+</div>
+
+<div class="form-field">
+<label for="contact">Contact Number</label>
+<input type="text" id="contact">
+</div>
+
+<div class="form-field full">
+<label for="address">Home Address</label>
+<input type="text" id="address">
+</div>
+
+</div>
+
+<button type="submit" class="primary-button" id="submitButton">Register Member</button>
+<div id="message" class="message"></div>
+</form>
+</div>
+</section>
+
+<!-- RECORDS -->
+<section id="recordsPage" class="page">
+<div class="navigation-buttons">
+<button class="back-button" onclick="showPage('homePage')">Back to Menu</button>
+<button class="view-button" onclick="showPage('registerPage')">Register Member</button>
+</div>
+
+<div class="panel">
+<h2 class="section-title">Membership Records</h2>
+<p class="subtitle">Select the region, district, and church to view the membership records.</p>
+
+<div class="records-selection">
+<div class="selection-grid">
+
+<div class="form-field">
+<label for="recRegion">Region</label>
+<select id="recRegion">
+<option value="" disabled selected>Select Region</option>
+<option>Region 1</option>
+<option>Region 2</option>
+<option>Region 3</option>
+<option>Region 4</option>
+<option>Region 5</option>
+<option>Region 6</option>
+</select>
+</div>
+
+<div class="form-field">
+<label for="recDistrict">District</label>
+<select id="recDistrict">
+<option value="">Select District</option>
+</select>
+</div>
+
+<div class="form-field">
+<label for="recChurch">Church</label>
+<select id="recChurch">
+<option value="">Select Church</option>
+</select>
+</div>
+
+</div>
+
+<div class="category-buttons">
+<button class="category-button" data-category="Children">Children</button>
+<button class="category-button" data-category="Youth">Youth</button>
+<button class="category-button" data-category="Women">Women</button>
+<button class="category-button" data-category="Men">Men</button>
+</div>
+
+<div class="member-search" id="memberSearch">
+<input type="search" id="memberSearchInput" placeholder="Search member name...">
+</div>
+</div>
+
+<div id="recordsDisplay">
+<p class="empty-message">Please select a Region, District, Church, and category to view records.</p>
+</div>
+</div>
+</section>
+
+<!-- MANAGE ACCOUNTS -->
+<section id="manageAccountsPage" class="page">
+<div class="navigation-buttons">
+<button class="back-button" onclick="showPage('homePage')">Back to Menu</button>
+<button class="logout-button" onclick="logout()">Log Out</button>
+</div>
+
+<div class="account-management-panel">
+<h2 class="section-title">Manage Member Accounts</h2>
+<p class="subtitle">View, edit, reset passwords, or delete accounts created by members.</p>
+<input class="account-search" type="search" id="accountSearch" placeholder="Search by name or username...">
+
+<div class="member-table-wrapper" id="accountManagementDisplay">
+<p class="empty-message">No member accounts found.</p>
+</div>
+</div>
+</section>
+
+<!-- EXCEL / CSV -->
+<section id="excelCsvPage" class="page">
+<div class="navigation-buttons">
+<button class="back-button" onclick="showPage('homePage')">Back to Menu</button>
+<button class="logout-button" onclick="logout()">Log Out</button>
+</div>
+
+<div class="panel">
+<h2 class="section-title">Excel / CSV Templates</h2>
+<p class="subtitle">View, download, export, and import your church membership records.</p>
+
+<div class="excel-note">
+Your exported files use the latest membership data saved in this website. Export again whenever you want an updated file. Passwords and account credentials are never included.
+</div>
+
+<div class="excel-card">
+<h3>Blank Templates</h3>
+<p class="subtitle">Download an empty template for preparing membership records.</p>
+<button class="view-button" onclick="downloadBlankExcel()">Download Blank Excel Template</button>
+<button class="view-button" onclick="downloadBlankCSV()">Download Blank CSV Template</button>
+</div>
+
+<div class="excel-card">
+<h3>Latest Membership Records</h3>
+<p class="subtitle">Export all currently saved members and their pastor assignments.</p>
+<button class="view-button" onclick="previewLatestRecords()">View Latest Records</button>
+<button class="view-button" onclick="exportLatestExcel()">Export Latest Excel</button>
+<button class="view-button" onclick="exportLatestCSV()">Export Latest CSV</button>
+</div>
+
+<div class="excel-card">
+<h3>Organized Membership Reports</h3>
+<p class="subtitle">Export and print membership records organized by Region, District, or Church.</p>
+<div class="excel-note">Each report includes member details, membership category, pastor, contact number, birthday, and home address.</div>
+
+<h3 style="margin-top:22px">1. Membership Records by Region</h3>
+<div class="report-buttons">
+<button class="view-button" onclick="exportGroupedExcel('region')">Download Region Excel</button>
+<button class="view-button" onclick="exportGroupedCSV('region')">Download Region CSV</button>
+<button class="view-button" onclick="printGroupedRecords('region')">Print Region Records</button>
+</div>
+
+<hr style="margin:25px 0;border:0;border-top:1px solid #d6e0ec">
+
+<h3>2. Membership Records by District</h3>
+<div class="report-buttons">
+<button class="view-button" onclick="exportGroupedExcel('district')">Download District Excel</button>
+<button class="view-button" onclick="exportGroupedCSV('district')">Download District CSV</button>
+<button class="view-button" onclick="printGroupedRecords('district')">Print District Records</button>
+</div>
+
+<hr style="margin:25px 0;border:0;border-top:1px solid #d6e0ec">
+
+<h3>3. Membership Records by Church</h3>
+<div class="report-buttons">
+<button class="view-button" onclick="exportGroupedExcel('church')">Download Church Excel</button>
+<button class="view-button" onclick="exportGroupedCSV('church')">Download Church CSV</button>
+<button class="view-button" onclick="printGroupedRecords('church')">Print Church Records</button>
+</div>
+</div>
+
+<div class="excel-card">
+<h3>Import Updated Records</h3>
+<p class="subtitle">Upload an edited Excel or CSV file. Existing members with matching IDs will be updated. New IDs will be added.</p>
+
+<div class="form-field">
+<label for="membershipImportFile">Select Excel or CSV File</label>
+<input type="file" id="membershipImportFile" accept=".xlsx,.xls,.csv">
+</div>
+
+<button class="primary-button" type="button" onclick="importMembershipFile()">Import and Update Records</button>
+<div id="importMessage" class="message"></div>
+</div>
+
+<div class="excel-card">
+<h3>Latest Records Preview</h3>
+<p class="subtitle">This preview displays the latest saved membership information.</p>
+<div class="member-table-wrapper" id="excelPreview">
+<p class="empty-message">Click "View Latest Records" to display the records.</p>
+</div>
+</div>
+</div>
+</section>
+
+</div>
+
+<!-- PASSWORD MODAL -->
+<div id="passwordOverlay" class="password-overlay" role="dialog" aria-modal="true">
+<div class="password-modal">
+<h2>Membership Records</h2>
+<p>Please enter the password to continue.</p>
+
+<form id="passwordForm">
+<div class="password-input-container">
+<input type="password" id="recordsPassword" placeholder="Enter password" autocomplete="off" required>
+<button type="button" id="togglePassword" class="password-toggle" onclick="togglePasswordVisibility()">◉</button>
+</div>
+
+<div id="passwordError" class="password-error">Incorrect password. Please try again.</div>
+
+<div class="password-actions">
+<button type="submit" class="password-unlock">Unlock</button>
+<button type="button" class="password-cancel" onclick="closePasswordModal()">Cancel</button>
+</div>
+</form>
+</div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
