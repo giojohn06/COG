@@ -1,4 +1,17 @@
+// ========================================
+// SUPABASE CONNECTION
+// ========================================
 
+const SUPABASE_URL = "https://tbtarrrqrdmlmcehhmth.supabase.co";
+
+const SUPABASE_KEY = "sb_publishable_4X4swIY-tkbKqSwhQiWTuQ_PEPE8jZE";
+
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+console.log("Supabase connected successfully!");
 // ========================================
 // PASSWORD SETTINGS
 // ========================================
