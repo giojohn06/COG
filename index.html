@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -32,13 +33,13 @@
 <form id="loginForm">
 <div class="form-field">
 <label for="loginUsername">Username</label>
-<input type="text" id="loginUsername" placeholder="Enter username" required autocomplete="username">
+<input type="text" id="loginUsername" name="username" placeholder="Enter username" required autocomplete="username">
 </div>
 
 <div class="form-field">
 <label for="loginPassword">Password</label>
 <div class="password-field">
-<input type="password" id="loginPassword" placeholder="Enter password" required autocomplete="current-password">
+<input type="password" id="loginPassword" name="password" placeholder="Enter password" required autocomplete="current-password">
 <button type="button" class="password-toggle" id="toggleLoginPassword" onclick="toggleFieldPassword('loginPassword','toggleLoginPassword')" aria-label="Show password">◉</button>
 </div>
 </div>
@@ -60,18 +61,18 @@
 <form id="createAccountForm">
 <div class="form-field">
 <label for="newFullName">Full Name</label>
-<input type="text" id="newFullName" required maxlength="80" placeholder="Enter your full name">
+<input type="text" id="newFullName" name="name" autocomplete="name" required maxlength="80" placeholder="Enter your full name">
 </div>
 
 <div class="form-field">
 <label for="newUsername">Username</label>
-<input type="text" id="newUsername" required minlength="4" maxlength="30" placeholder="Create a username" autocomplete="username">
+<input type="text" id="newUsername" name="username" required minlength="4" maxlength="30" placeholder="Create a username" autocomplete="username">
 </div>
 
 <div class="form-field">
 <label for="newPassword">Password</label>
 <div class="password-field">
-<input type="password" id="newPassword" required minlength="6" placeholder="Create a password (at least 6 characters)" autocomplete="new-password">
+<input type="password" id="newPassword" name="new-password" required minlength="6" placeholder="Create a password (at least 6 characters)" autocomplete="new-password">
 <button type="button" class="password-toggle" id="toggleNewPassword" onclick="toggleFieldPassword('newPassword','toggleNewPassword')">◉</button>
 </div>
 </div>
@@ -79,7 +80,7 @@
 <div class="form-field">
 <label for="confirmPassword">Confirm Password</label>
 <div class="password-field">
-<input type="password" id="confirmPassword" required minlength="6" placeholder="Re-enter your password" autocomplete="new-password">
+<input type="password" id="confirmPassword" name="confirm-password" required minlength="6" placeholder="Re-enter your password" autocomplete="new-password">
 <button type="button" class="password-toggle" id="toggleConfirmPassword" onclick="toggleFieldPassword('confirmPassword','toggleConfirmPassword')">◉</button>
 </div>
 </div>
@@ -101,7 +102,7 @@
 <div class="form-field">
 <label for="resetNewPassword">New Password</label>
 <div class="password-field">
-<input type="password" id="resetNewPassword" required minlength="6" placeholder="Enter your new password">
+<input type="password" id="resetNewPassword" name="new-password" required minlength="6" placeholder="Enter your new password" autocomplete="new-password">
 <button type="button" class="password-toggle" onclick="toggleFieldPassword('resetNewPassword','toggleResetNewPassword')" id="toggleResetNewPassword">◉</button>
 </div>
 </div>
@@ -109,7 +110,7 @@
 <div class="form-field">
 <label for="resetConfirmPassword">Confirm New Password</label>
 <div class="password-field">
-<input type="password" id="resetConfirmPassword" required minlength="6" placeholder="Confirm your new password">
+<input type="password" id="resetConfirmPassword" name="confirm-password" required minlength="6" placeholder="Confirm your new password" autocomplete="new-password">
 <button type="button" class="password-toggle" onclick="toggleFieldPassword('resetConfirmPassword','toggleResetConfirmPassword')" id="toggleResetConfirmPassword">◉</button>
 </div>
 </div>
@@ -415,7 +416,7 @@ Your exported files use the latest membership data saved in this website. Export
 
 <form id="passwordForm">
 <div class="password-input-container">
-<input type="password" id="recordsPassword" placeholder="Enter password" autocomplete="off" required>
+<input type="password" id="recordsPassword" name="records-password" placeholder="Enter password" autocomplete="current-password" required>
 <button type="button" id="togglePassword" class="password-toggle" onclick="togglePasswordVisibility()">◉</button>
 </div>
 
