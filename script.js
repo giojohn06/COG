@@ -1,123 +1,45 @@
 
-// ========================================
-// SUPABASE CONNECTION AND CLOUD HELPERS
-// ========================================
+/* ==================================================
+   COG GLOBAL COMMUNITY MISSION INC.
+   CHURCH MEMBERSHIP DATABASE
+   SUPABASE CONNECTED SCRIPT.JS
+================================================== */
 
+/* SUPABASE CONNECTION */
 const SUPABASE_URL = "https://tbtarrrqrdmlmcehhmth.supabase.co";
 const SUPABASE_KEY = "sb_publishable_4X4swIY-tkbKqSwhQiWTuQ_PEPE8jZE";
 
-if (!window.supabase || !window.supabase.createClient) {
-    throw new Error("Supabase library did not load. Check the internet connection and index.html script tag.");
-}
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-let currentAuthUserId = null;
-let currentProfile = null;
-let cloudReady = false;
+const supabaseClient = window["supabase"].createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
 
-function showCloudError(error, context) {
-    console.error(context, error);
-    const detail = error?.message || String(error || "Unknown error");
-    alert(context + ": " + detail);
-}
+/* SETTINGS */
+const RECORDS_PASSWORD = "COG2026";
+const ADMIN_USERNAME = "cogadmin";
 
-function memberToRow(member, userId) {
-    return {
-        region: member.region || "",
-        district: member.district || "",
-        church: member.church || "",
-        pastor: member.pastor || "",
-        category: member.category || "",
-        last_name: member.lastName || "",
-        first_name: member.firstName || "",
-        middle_name: member.middleName || "",
-        age: String(member.age ?? ""),
-        birthday: member.birthday || null,
-        contact: member.contact || "",
-        address: member.address || "",
-        created_by: userId
-    };
-}
-
-function rowToMember(row) {
-    return {
-        id: row.id,
-        region: row.region,
-        district: row.district,
-        church: row.church,
-        pastor: row.pastor || "",
-        category: row.category,
-        lastName: row.last_name || "",
-        firstName: row.first_name || "",
-        middleName: row.middle_name || "",
-        age: row.age == null ? "" : String(row.age),
-        birthday: row.birthday || "",
-        contact: row.contact || "",
-        address: row.address || ""
-    };
-}
-
-async function loadCloudData() {
-    if (!currentAuthUserId) throw new Error("Please sign in before loading cloud records.");
-    const [membersResult, pastorsResult] = await Promise.all([
-        supabaseClient.from("members").select("*").order("id", { ascending: true }),
-        supabaseClient.from("pastors").select("region,district,church,pastor_name")
-    ]);
-    if (membersResult.error) throw membersResult.error;
-    if (pastorsResult.error) throw pastorsResult.error;
-    const members = (membersResult.data || []).map(rowToMember);
-    const pastors = {};
-    (pastorsResult.data || []).forEach(row => {
-        pastors[row.region + "|" + row.district + "|" + row.church] = row.pastor_name || "";
-    });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(members));
-    localStorage.setItem(PASTOR_KEY, JSON.stringify(pastors));
-    cloudReady = true;
-    return { members, pastors };
-}
-
-async function saveCloudPastor(region, district, church, pastorName) {
-    const payload = { region, district, church, pastor_name: pastorName || "" };
-    const { error } = await supabaseClient.from("pastors").upsert(payload, {
-        onConflict: "region,district,church"
-    });
-    if (error) throw error;
-}
-
-async function migrateLegacyLocalDataIfCloudEmpty(legacyMembers, legacyPastors) {
-    const { count, error } = await supabaseClient.from("members").select("id", { count: "exact", head: true });
-    if (error) throw error;
-    if ((count || 0) > 0) return;
-    if (legacyMembers.length) {
-        const rows = legacyMembers.map(member => memberToRow(member, currentAuthUserId));
-        const { error: insertError } = await supabaseClient.from("members").insert(rows);
-        if (insertError) throw insertError;
-    }
-    for (const [key, pastorName] of Object.entries(legacyPastors)) {
-        const [region, district, church] = key.split("|");
-        if (region && district && church) await saveCloudPastor(region, district, church, pastorName);
-    }
-    await loadCloudData();
-}
-
-// ========================================
-// PASSWORD SETTINGS
-// ========================================
-
-const MEMBER_ACCOUNTS_KEY = "cogMemberAccounts";
-const ACTIVE_SESSION_KEY = "cogActiveSession";
-const CURRENT_PAGE_KEY = "cogCurrentPage";
+const LAST_PAGE_KEY = "cogLastActivePage";
 const STORAGE_KEY = "cogChurchMembers";
 const PASTOR_KEY = "cogChurchPastors";
 
 let currentRole = null;
+let currentUser = null;
+let currentProfile = null;
 let recordsUnlocked = false;
-let currentMemberAccountId = null;
 let editingId = null;
-let selectedRecordCategory = "";
 
-// ========================================
-// CHURCH DATA
-// ========================================
+let selectedRecordCategory = "";
+let selectedExportCategory = "";
+
+let membersCache = [];
+let pastorsCache = {};
+let accountsCache = [];
+
+let dataLoading = false;
+
+/* ==================================================
+   CHURCH DATA
+================================================== */
 
 const churchData = {
     "Region 1": {
@@ -130,11 +52,21 @@ const churchData = {
     },
 
     "Region 2": {
-        "District 1": ["Lawaan","Ricoro","Samay","Camiguin"],
-        "District 2": ["Minalwang","San Juan","Impadiding","Malunsagay","Mandalawat","Kalhaan","Pinagawa","Paganahan"],
-        "District 3": ["Barangay 18-A","Kamanikan","Cagtinae Surigao","Claveria"],
-        "District 4": ["Kalipay","Sangalan","Natingub","Eureka","Kalagonoy","Civoleg"],
-        "District 5": ["Santa Ana, Nasipit","Tibon-tibon"]
+        "District 1": ["Lawaan", "Ricoro", "Samay", "Camiguin"],
+        "District 2": [
+            "Minalwang", "San Juan", "Impadiding",
+            "Malunsagay", "Mandalawat", "Kalhaan",
+            "Pinagawa", "Paganahan"
+        ],
+        "District 3": [
+            "Barangay 18-A", "Kamanikan",
+            "Cagtinae Surigao", "Claveria"
+        ],
+        "District 4": [
+            "Kalipay", "Sangalan", "Natingub",
+            "Eureka", "Kalagonoy", "Civoleg"
+        ],
+        "District 5": ["Santa Ana, Nasipit", "Tibon-tibon"]
     },
 
     "Region 3": {
@@ -168,212 +100,603 @@ const churchData = {
     }
 };
 
-// ========================================
-// STORAGE FUNCTIONS
-// ========================================
+/* ==================================================
+   HELPERS
+================================================== */
 
-function getMembers() {
-    try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    } catch(e) {
-        return [];
+function showMessage(elementId, message, color = "#c62828") {
+    const element = document.getElementById(elementId);
+
+    if (!element) return;
+
+    element.style.display = "block";
+    element.style.color = color;
+    element.textContent = message;
+}
+
+function hideMessage(elementId) {
+    const element = document.getElementById(elementId);
+
+    if (element) {
+        element.style.display = "none";
     }
 }
 
-function saveMembers(members) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(members));
+function getMembers() {
+    return membersCache;
 }
 
 function getPastors() {
-    try {
-        return JSON.parse(localStorage.getItem(PASTOR_KEY) || "{}");
-    } catch(e) {
-        return {};
-    }
-}
-
-function savePastors(pastors) {
-    localStorage.setItem(PASTOR_KEY, JSON.stringify(pastors));
+    return pastorsCache;
 }
 
 function getAccounts() {
+    return accountsCache;
+}
+
+function getChurchKey(region, district, church) {
+    return `${region}|${district}|${church}`;
+}
+
+function toMember(row) {
+    return {
+        id: row.id,
+        region: row.region || "",
+        district: row.district || "",
+        church: row.church || "",
+        pastor: row.pastor || "",
+        category: row.category || "",
+        lastName: row.last_name || "",
+        firstName: row.first_name || "",
+        middleName: row.middle_name || "",
+        age: row.age ?? "",
+        birthday: row.birthday || "",
+        contact: row.contact || "",
+        address: row.address || ""
+    };
+}
+
+function toDatabaseMember(member) {
+    return {
+        region: member.region,
+        district: member.district,
+        church: member.church,
+        pastor: member.pastor || "",
+        category: member.category,
+        last_name: member.lastName,
+        first_name: member.firstName,
+        middle_name: member.middleName,
+        age: member.age === "" ? null : Number(member.age),
+        birthday: member.birthday || null,
+        contact: member.contact,
+        address: member.address
+    };
+}
+
+/* BIRTHDAY FORMAT */
+function birthdayToISO(value) {
+    if (!value) return null;
+
+    const text = String(value).trim();
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+        return text;
+    }
+
+    const parts = text.split("/");
+
+    if (parts.length === 3) {
+        const month = parts[0].padStart(2, "0");
+        const day = parts[1].padStart(2, "0");
+        const year = parts[2];
+
+        if (
+            month.length === 2 &&
+            day.length === 2 &&
+            year.length === 4
+        ) {
+            const date = new Date(
+                Number(year),
+                Number(month) - 1,
+                Number(day)
+            );
+
+            if (
+                date.getFullYear() === Number(year) &&
+                date.getMonth() === Number(month) - 1 &&
+                date.getDate() === Number(day)
+            ) {
+                return `${year}-${month}-${day}`;
+            }
+        }
+    }
+
+    return text;
+}
+
+function birthdayForDisplay(value) {
+    if (!value) return "";
+
+    const parts = String(value).split("-");
+
+    if (parts.length === 3) {
+        return `${parts[1]}/${parts[2]}/${parts[0]}`;
+    }
+
+    return value;
+}
+
+/* AUTOMATIC BIRTHDAY SLASH */
+const birthdayInput = document.getElementById("birthday");
+
+if (birthdayInput) {
+    birthdayInput.addEventListener("input", function(event) {
+        const input = event.target;
+
+        const oldPosition = input.selectionStart;
+        const oldValue = input.value;
+
+        let digits = oldValue.replace(/\D/g, "").slice(0, 8);
+
+        let formatted = "";
+
+        if (digits.length > 4) {
+            formatted =
+                digits.slice(0, 2) + "/" +
+                digits.slice(2, 4) + "/" +
+                digits.slice(4);
+        } else if (digits.length > 2) {
+            formatted =
+                digits.slice(0, 2) + "/" +
+                digits.slice(2);
+        } else {
+            formatted = digits;
+        }
+
+        input.value = formatted;
+
+        const newPosition = Math.min(
+            formatted.length,
+            oldPosition + (formatted.length - oldValue.length)
+        );
+
+        input.setSelectionRange(
+            Math.max(0, newPosition),
+            Math.max(0, newPosition)
+        );
+    });
+}
+
+/* ROLE BUTTONS */
+function setRoleButtons() {
+    const isAdmin = currentRole === "admin";
+
+    const registrationButton = document.getElementById("registrationRecordsButton");
+    const homeRecordsButton = document.getElementById("homeRecordsButton");
+    const homePrintCSVButton = document.getElementById("homePrintCSVButton");
+    const manageAccountsButton = document.getElementById("manageAccountsButton");
+    const pastorInput = document.getElementById("regPastor");
+
+    if (registrationButton) {
+        registrationButton.style.display = isAdmin ? "inline-block" : "none";
+    }
+
+    if (homeRecordsButton) {
+        homeRecordsButton.style.display = isAdmin ? "block" : "none";
+    }
+
+    if (homePrintCSVButton) {
+        homePrintCSVButton.style.display = isAdmin ? "block" : "none";
+    }
+
+    if (manageAccountsButton) {
+        manageAccountsButton.style.display = isAdmin ? "block" : "none";
+    }
+
+    /* ADMIN AND MEMBERS CAN TYPE PASTOR NAME */
+    if (pastorInput) {
+        pastorInput.readOnly = false;
+        pastorInput.disabled = false;
+    }
+}
+
+/* ==================================================
+   LOAD SUPABASE DATA
+================================================== */
+
+async function loadMembers() {
+    const { data, error } = await supabaseClient
+        .from("members")
+        .select("*")
+        .order("id", { ascending: true });
+
+    if (error) throw error;
+
+    membersCache = (data || []).map(toMember);
+}
+
+async function loadPastors() {
+    const { data, error } = await supabaseClient
+        .from("pastors")
+        .select("*");
+
+    if (error) throw error;
+
+    pastorsCache = {};
+
+    (data || []).forEach(row => {
+        const key = getChurchKey(
+            row.region,
+            row.district,
+            row.church
+        );
+
+        pastorsCache[key] = row.pastor_name || "";
+    });
+}
+
+async function refreshDatabase() {
+    dataLoading = true;
+
     try {
-        return JSON.parse(localStorage.getItem(MEMBER_ACCOUNTS_KEY) || "[]");
-    } catch(e) {
-        return [];
+        await Promise.all([
+            loadMembers(),
+            loadPastors()
+        ]);
+
+        dataLoading = false;
+        return true;
+
+    } catch (error) {
+        dataLoading = false;
+
+        console.error("Database loading error:", error);
+
+        alert(
+            "Unable to load database records.\n\n" +
+            error.message
+        );
+
+        return false;
     }
 }
 
-function saveAccounts(accounts) {
-    localStorage.setItem(MEMBER_ACCOUNTS_KEY, JSON.stringify(accounts));
-}
+/* ==================================================
+   PROFILE / AUTHENTICATION
+================================================== */
 
-// ========================================
-// SESSION
-// ========================================
+async function loadCurrentProfile(user) {
+    const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("user_id, username, full_name, role")
+        .eq("user_id", user.id)
+        .single();
 
-function saveActiveSession() {
-    if(currentRole === "admin") {
-        sessionStorage.setItem(
-            ACTIVE_SESSION_KEY,
-            JSON.stringify({role:"admin"})
-        );
-    } else if(currentRole === "member" && currentMemberAccountId !== null) {
-        sessionStorage.setItem(
-            ACTIVE_SESSION_KEY,
-            JSON.stringify({
-                role:"member",
-                accountId:currentMemberAccountId
-            })
-        );
+    if (error) throw error;
+
+    currentProfile = data;
+    currentUser = user;
+    currentRole = data.role;
+
+    if (currentRole !== "admin" && currentRole !== "member") {
+        throw new Error("Your account does not have a valid role.");
     }
 }
 
-function applyRolePermissions() {
-    const admin = currentRole === "admin";
+async function loginUser(username, password) {
+    const cleanUsername = username.trim().toLowerCase();
 
-    document.getElementById("registrationRecordsButton").style.display =
-        admin ? "inline-block" : "none";
+    let email;
 
-    document.getElementById("homeRecordsButton").style.display =
-        admin ? "block" : "none";
+    if (cleanUsername === ADMIN_USERNAME) {
+        email = "admin@gmail.com";
+    } else {
+        email = `${cleanUsername}@members.cog.invalid`;
+    }
 
-    document.getElementById("regPastor").readOnly = !admin;
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+    });
 
-    document.getElementById("manageAccountsButton").style.display =
-        admin ? "block" : "none";
+    if (error) throw error;
 
-    document.getElementById("excelCsvButton").style.display =
-        admin ? "inline-block" : "none";
+    await loadCurrentProfile(data.user);
 
-    document.getElementById("registerBackMenuButton").style.display =
-        admin ? "inline-block" : "none";
+    await refreshDatabase();
+
+    setRoleButtons();
+
+    recordsUnlocked = currentRole === "admin";
+
+    document.getElementById("loginForm").reset();
+    hideMessage("loginError");
+
+    if (currentRole === "admin") {
+        showPage("homePage");
+    } else {
+        showPage("registerPage");
+    }
 }
 
-// ========================================
-// PAGE NAVIGATION
-// ========================================
+async function logout() {
+    try {
+        await supabaseClient.auth.signOut();
+    } catch (error) {
+        console.error(error);
+    }
+
+    currentRole = null;
+    currentUser = null;
+    currentProfile = null;
+    recordsUnlocked = false;
+    editingId = null;
+
+    membersCache = [];
+    pastorsCache = {};
+    accountsCache = [];
+
+    localStorage.removeItem(LAST_PAGE_KEY);
+
+    document.getElementById("memberForm").reset();
+    document.getElementById("loginForm").reset();
+
+    hideMessage("loginError");
+
+    document.getElementById("submitButton").textContent =
+        "Register Member";
+
+    setRoleButtons();
+
+    resetRegistrationDropdowns();
+    resetRecordsDropdowns();
+    resetExportDropdowns();
+
+    showPage("loginPage", { replaceHistory: true });
+}
+
+/* ==================================================
+   PAGE NAVIGATION
+================================================== */
 
 function showPage(pageId, options = {}) {
-
-    const valid = [
+    const validPages = [
         "loginPage",
         "createAccountPage",
-        "resetPasswordPage",
         "homePage",
         "registerPage",
         "recordsPage",
-        "manageAccountsPage",
-        "excelCsvPage"
+        "printCsvPage",
+        "manageAccountsPage"
     ];
 
-    if(!valid.includes(pageId)) {
+    if (!validPages.includes(pageId)) {
         pageId = "loginPage";
     }
 
-    if(!currentRole &&
-       !["loginPage","createAccountPage"].includes(pageId)) {
+    if (
+        !currentRole &&
+        pageId !== "loginPage" &&
+        pageId !== "createAccountPage"
+    ) {
         pageId = "loginPage";
     }
 
-    if(currentRole === "member" && currentMemberAccountId !== null) {
-        const account = getAccounts().find(
-            a => a.id === currentMemberAccountId
-        );
-
-        if(account && account.mustChangePassword &&
-           pageId !== "resetPasswordPage") {
-            pageId = "resetPasswordPage";
-        }
-    }
-
-    if(pageId === "homePage" && currentRole === "member") {
-        pageId = "registerPage";
-    }
-
-    if(
-        ["recordsPage","manageAccountsPage","excelCsvPage"].includes(pageId) &&
+    if (
+        ["recordsPage", "printCsvPage", "manageAccountsPage"].includes(pageId) &&
         currentRole !== "admin"
     ) {
-        if(!options.fromHistory) {
-            alert("Access denied. Only the administrator can access this page.");
+        if (!options.fromHistory) {
+            alert("Access denied. Administrator access only.");
         }
 
-        pageId = currentRole ? "registerPage" : "loginPage";
+        pageId = currentRole ? "homePage" : "loginPage";
     }
 
-    const current = document.querySelector(".page.active");
-    const currentId = current ? current.id : "";
+    if (currentRole && pageId !== "loginPage") {
+        localStorage.setItem(LAST_PAGE_KEY, pageId);
+    }
 
-    document.querySelectorAll(".page").forEach(p => {
-        p.classList.remove("active");
+    const currentPage = document.querySelector(".page.active");
+    const currentPageId = currentPage ? currentPage.id : "";
+
+    document.querySelectorAll(".page").forEach(page => {
+        page.classList.remove("active");
     });
 
-    document.getElementById(pageId).classList.add("active");
+    const targetPage = document.getElementById(pageId);
 
-    if(currentRole) {
-        sessionStorage.setItem(CURRENT_PAGE_KEY,pageId);
-        saveActiveSession();
-    } else {
-        sessionStorage.removeItem(CURRENT_PAGE_KEY);
-    }
-
-    if(options.replaceHistory) {
-        history.replaceState({pageId},"",location.href);
-    } else if(!options.fromHistory && currentId !== pageId) {
-        history.pushState({pageId},"",location.href);
-    }
-
-    if(pageId === "recordsPage") {
-        displaySelectedChurch();
-    }
-
-    if(pageId === "manageAccountsPage") {
-        displayMemberAccounts();
-    }
-
-    if(pageId === "excelCsvPage") {
-        previewLatestRecords();
-    }
-
-    window.scrollTo({top:0,behavior:"smooth"});
-}
-
-window.addEventListener("popstate",function(event) {
-
-    const pageId = event.state?.pageId || "loginPage";
-    const active = document.querySelector(".page.active");
-    const activeId = active ? active.id : "homePage";
-
-    if(currentRole && ["loginPage","createAccountPage"].includes(pageId)) {
-        history.pushState({pageId:activeId},"",location.href);
+    if (!targetPage) {
+        document.getElementById("loginPage").classList.add("active");
         return;
     }
 
-    if(currentRole === "member" && currentMemberAccountId !== null) {
+    targetPage.classList.add("active");
 
-        const account = getAccounts().find(
-            a => a.id === currentMemberAccountId
-        );
-
-        if(account && account.mustChangePassword &&
-           pageId !== "resetPasswordPage") {
-
-            history.pushState({pageId:"resetPasswordPage"});
-            showPage("resetPasswordPage",{fromHistory:true});
-            return;
-        }
+    if (options.replaceHistory) {
+        history.replaceState({ pageId }, "", location.href);
+    } else if (!options.fromHistory && currentPageId !== pageId) {
+        history.pushState({ pageId }, "", location.href);
     }
 
-    showPage(pageId,{fromHistory:true});
+    if (pageId === "recordsPage") {
+        displaySelectedChurch();
+    }
+
+    if (pageId === "printCsvPage") {
+        displayPrintCsvRecords();
+    }
+
+    if (pageId === "manageAccountsPage") {
+        displayMemberAccounts();
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+window.addEventListener("popstate", event => {
+    const pageId = event.state?.pageId || "loginPage";
+
+    if (
+        currentRole &&
+        ["loginPage", "createAccountPage"].includes(pageId)
+    ) {
+        showPage("homePage", { replaceHistory: true });
+        return;
+    }
+
+    showPage(pageId, { fromHistory: true });
 });
 
-// ========================================
-// PASSWORD VISIBILITY
-// ========================================
+/* ==================================================
+   LOGIN FORM
+================================================== */
 
-function toggleFieldPassword(inputId,buttonId) {
+document.getElementById("loginForm").addEventListener("submit", async function(event) {
+    event.preventDefault();
 
+    const username = document.getElementById("loginUsername").value;
+    const password = document.getElementById("loginPassword").value;
+
+    const button = this.querySelector('button[type="submit"]');
+
+    if (button) button.disabled = true;
+
+    try {
+        await loginUser(username, password);
+
+    } catch (error) {
+        console.error("Login error:", error);
+
+        showMessage(
+            "loginError",
+            error.message || "Invalid username or password."
+        );
+
+    } finally {
+        if (button) button.disabled = false;
+    }
+});
+
+/* ==================================================
+   PUBLIC MEMBER SIGN-UP
+================================================== */
+
+document.getElementById("createAccountForm").addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const fullName = document.getElementById("newFullName").value.trim();
+    const username = document.getElementById("newUsername").value.trim().toLowerCase();
+    const password = document.getElementById("newPassword").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
+
+    const message = document.getElementById("createAccountMessage");
+
+    message.style.display = "block";
+
+    if (!/^[a-z0-9._-]{4,30}$/.test(username)) {
+        showMessage(
+            "createAccountMessage",
+            "Username must be 4–30 characters. Use letters, numbers, dots, underscores, or hyphens."
+        );
+        return;
+    }
+
+    if (password.length < 6) {
+        showMessage(
+            "createAccountMessage",
+            "Password must be at least 6 characters long."
+        );
+        return;
+    }
+
+    if (password !== confirmPassword) {
+        showMessage(
+            "createAccountMessage",
+            "Passwords do not match."
+        );
+        return;
+    }
+
+    try {
+        const email = `${username}@members.cog.invalid`;
+
+        const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: {
+                data: {
+                    full_name: fullName,
+                    username,
+                    role: "member"
+                }
+            }
+        });
+
+        if (error) throw error;
+
+        if (data.user && data.session) {
+            await supabaseClient.auth.signOut();
+        }
+
+        this.reset();
+
+        showMessage(
+            "createAccountMessage",
+            "Account created successfully! You can now log in.",
+            "#087443"
+        );
+
+    } catch (error) {
+        console.error("Sign-up error:", error);
+
+        showMessage(
+            "createAccountMessage",
+            error.message || "Unable to create account."
+        );
+    }
+});
+
+/* ==================================================
+   ADMIN ACCOUNT MANAGEMENT FUNCTION
+================================================== */
+
+async function callAccountFunction(action, details = {}) {
+    const { data, error } = await supabaseClient.functions.invoke(
+        "cog-user-management",
+        {
+            body: {
+                action,
+                ...details
+            }
+        }
+    );
+
+    if (error) {
+        let message = error.message;
+
+        if (error.context) {
+            try {
+                const response = await error.context.json();
+                message = response.error || message;
+            } catch (_) {}
+        }
+
+        throw new Error(message);
+    }
+
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+
+    return data;
+}
+
+/* ==================================================
+   SHOW / HIDE PASSWORD
+================================================== */
+
+function toggleFieldPassword(inputId, buttonId) {
     const input = document.getElementById(inputId);
     const button = document.getElementById(buttonId);
 
@@ -385,273 +708,193 @@ function toggleFieldPassword(inputId,buttonId) {
         "aria-label",
         show ? "Hide password" : "Show password"
     );
+
+    button.setAttribute(
+        "title",
+        show ? "Hide password" : "Show password"
+    );
 }
 
-// ========================================
-// LOGIN
-// ========================================
-
-document.getElementById("loginForm").addEventListener("submit", async function(e) {
-    e.preventDefault();
-    const username = document.getElementById("loginUsername").value.trim();
-    const password = document.getElementById("loginPassword").value;
-    const errorBox = document.getElementById("loginError");
-    errorBox.style.display = "none";
-    try {
-        if (username.includes("@")) {
-            const { data, error } = await supabaseClient.auth.signInWithPassword({ email: username, password });
-            if (error) throw error;
-            const { data: profile, error: profileError } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", data.user.id).single();
-            if (profileError) throw profileError;
-            if (profile.role !== "admin") { await supabaseClient.auth.signOut(); throw new Error("This account is not an administrator."); }
-            currentRole = "admin"; currentProfile = profile; currentAuthUserId = data.user.id;
-            currentMemberAccountId = null; recordsUnlocked = true;
-        } else {
-            const { data, error } = await supabaseClient.functions.invoke("cog-member-auth", { body: { action: "login", username, password } });
-            if (error) throw error;
-            if (data?.error) throw new Error(data.error);
-            if (!data?.session?.access_token || !data?.session?.refresh_token) throw new Error("Member login did not return a valid session.");
-            const { data: sessionData, error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
-            if (sessionError) throw sessionError;
-            const { data: profile, error: profileError } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", sessionData.user.id).single();
-            if (profileError) throw profileError;
-            if (profile.role !== "member") { await supabaseClient.auth.signOut(); throw new Error("This account is not a member account."); }
-            currentRole = "member"; currentProfile = profile; currentAuthUserId = sessionData.user.id;
-            currentMemberAccountId = sessionData.user.id; recordsUnlocked = false;
-        }
-        const legacyMembers = getMembers();
-        const legacyPastors = getPastors();
-        await loadCloudData();
-        if (currentRole === "admin") await migrateLegacyLocalDataIfCloudEmpty(legacyMembers, legacyPastors);
-        this.reset(); applyRolePermissions(); saveActiveSession();
-        showPage(currentRole === "admin" ? "homePage" : "registerPage");
-    } catch (error) {
-        console.error("Login failed:", error);
-        errorBox.textContent = error.message || "Incorrect username/email or password.";
-        errorBox.style.display = "block";
-    }
-});
-
-// ========================================
-// CREATE ACCOUNT
-// ========================================
-
-document.getElementById("createAccountForm").addEventListener("submit", async function(e) {
-    e.preventDefault();
-    const fullName = document.getElementById("newFullName").value.trim();
-    const username = document.getElementById("newUsername").value.trim().toLowerCase();
-    const password = document.getElementById("newPassword").value;
-    const confirmPassword = document.getElementById("confirmPassword").value;
-    const message = document.getElementById("createAccountMessage");
-    message.style.display = "block"; message.style.color = "#c62828";
-    if (username.length < 4 || username.length > 30 || !/^[a-z0-9_]+$/.test(username)) { message.textContent = "Username must be 4–30 characters using lowercase letters, numbers, or underscores."; return; }
-    if (password.length < 8) { message.textContent = "Password must be at least 8 characters long."; return; }
-    if (password !== confirmPassword) { message.textContent = "Passwords do not match."; return; }
-    try {
-        const { data, error } = await supabaseClient.functions.invoke("cog-member-auth", { body: { action: "register", fullName, username, password } });
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
-        if (data?.session?.access_token && data?.session?.refresh_token) {
-            const { error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
-            if (sessionError) throw sessionError;
-            const { data: profileData } = await supabaseClient.auth.getUser();
-            currentAuthUserId = profileData.user?.id || data.user?.id || null;
-            const { data: profile } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", currentAuthUserId).single();
-            currentProfile = profile; currentRole = "member"; currentMemberAccountId = currentAuthUserId; recordsUnlocked = false;
-            await loadCloudData(); applyRolePermissions(); saveActiveSession();
-            this.reset(); message.style.color = "#087443"; message.textContent = "Account created successfully! You are now logged in.";
-            showPage("registerPage");
-        } else {
-            this.reset(); message.style.color = "#087443"; message.textContent = "Account created successfully! You can now log in.";
-        }
-    } catch (error) { console.error("Registration failed:", error); message.textContent = error.message || "Could not create your account."; }
-});
-
-// ========================================
-// RESET MEMBER PASSWORD
-// ========================================
-
-document.getElementById("resetPasswordForm").addEventListener("submit", async function(e) {
-    e.preventDefault();
-    const password = document.getElementById("resetNewPassword").value;
-    const confirm = document.getElementById("resetConfirmPassword").value;
-    const message = document.getElementById("resetPasswordMessage");
-    message.style.display = "block";
-    if (password.length < 8) { message.textContent = "Your new password must contain at least 8 characters."; return; }
-    if (password !== confirm) { message.textContent = "The passwords do not match."; return; }
-    const { error } = await supabaseClient.auth.updateUser({ password });
-    if (error) { message.textContent = error.message; return; }
-    this.reset(); message.style.display = "none"; alert("Your password has been changed successfully!"); showPage("registerPage", { replaceHistory: true });
-});
-
-// ========================================
-// LOGOUT
-// ========================================
-
-async function logout() {
-
-    await supabaseClient.auth.signOut();
-    currentAuthUserId = null; currentProfile = null; cloudReady = false;
-    sessionStorage.removeItem(ACTIVE_SESSION_KEY);
-    sessionStorage.removeItem(CURRENT_PAGE_KEY);
-
-    currentRole = null;
-    currentMemberAccountId = null;
-    recordsUnlocked = false;
-    editingId = null;
-
-    document.getElementById("memberForm").reset();
-    document.getElementById("loginForm").reset();
-    document.getElementById("resetPasswordForm").reset();
-
-    ["loginError","resetPasswordMessage","importMessage"].forEach(id => {
-        document.getElementById(id).style.display = "none";
-    });
-
-    document.getElementById("submitButton").textContent = "Register Member";
-    document.getElementById("regPastor").readOnly = false;
-    document.getElementById("membershipImportFile").value = "";
-    document.getElementById("accountSearch").value = "";
-
-    applyRolePermissions();
-
-    resetRegistrationDropdowns();
-    resetRecordsDropdowns();
-
-    showPage("loginPage",{replaceHistory:true});
-}
-
-// ========================================
-// RECORD PASSWORD MODAL
-// ========================================
+/* ==================================================
+   PASSWORD MODAL
+================================================== */
 
 function openPasswordModal() {
-    if (currentRole !== "admin") { alert("Access denied. Please log in as an administrator."); return; }
-    showPage("recordsPage");
+    if (currentRole !== "admin") {
+        alert("Administrator access only.");
+        return;
+    }
+
+    const overlay = document.getElementById("passwordOverlay");
+    const passwordInput = document.getElementById("recordsPassword");
+
+    overlay.classList.add("show");
+
+    passwordInput.value = "";
+    passwordInput.type = "password";
+
+    setPasswordEye(false);
+    hideMessage("passwordError");
+
+    setTimeout(() => passwordInput.focus(), 100);
 }
 
 function closePasswordModal() {
-
     document.getElementById("passwordOverlay").classList.remove("show");
     document.getElementById("recordsPassword").value = "";
 }
 
 function togglePasswordVisibility() {
-
     const input = document.getElementById("recordsPassword");
+    const isVisible = input.type === "text";
 
-    input.type = input.type === "password" ? "text" : "password";
+    input.type = isVisible ? "password" : "text";
+    setPasswordEye(!isVisible);
 }
 
-document.getElementById("passwordForm").addEventListener("submit", function(e) { e.preventDefault(); closePasswordModal(); });
+function setPasswordEye(isVisible) {
+    const icon = document.getElementById("passwordEyeIcon");
+    const toggle = document.getElementById("togglePassword");
 
-document.getElementById("passwordOverlay").addEventListener("click",function(e) {
+    if (!icon || !toggle) return;
 
-    if(e.target === this) {
+    if (isVisible) {
+        icon.innerHTML = `
+            <path d="M3 3l18 18"/>
+            <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
+            <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7"/>
+        `;
+
+        toggle.setAttribute("aria-label", "Hide password");
+    } else {
+        icon.innerHTML = `
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/>
+            <circle cx="12" cy="12" r="3"/>
+        `;
+
+        toggle.setAttribute("aria-label", "Show password");
+    }
+}
+
+document.getElementById("passwordForm").addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    if (document.getElementById("recordsPassword").value === RECORDS_PASSWORD) {
+        recordsUnlocked = true;
         closePasswordModal();
+        showPage("recordsPage");
+    } else {
+        showMessage("passwordError", "Incorrect password.");
+        document.getElementById("recordsPassword").select();
     }
 });
 
-// ========================================
-// DROPDOWNS
-// ========================================
+document.getElementById("passwordOverlay").addEventListener("click", function(event) {
+    if (event.target === this) closePasswordModal();
+});
 
-function populateDropdown(id,items,placeholder) {
+/* ==================================================
+   DROPDOWN FUNCTIONS
+================================================== */
 
-    const select = document.getElementById(id);
+function populateDropdown(selectId, items, placeholder) {
+    const select = document.getElementById(selectId);
 
     select.innerHTML = "";
 
-    const option = document.createElement("option");
+    const defaultOption = document.createElement("option");
 
-    option.value = "";
-    option.textContent = placeholder;
-    option.disabled = true;
-    option.selected = true;
-    option.hidden = true;
+    defaultOption.value = "";
+    defaultOption.textContent = placeholder;
+    defaultOption.disabled = true;
+    defaultOption.selected = true;
+    defaultOption.hidden = true;
 
-    select.appendChild(option);
+    select.appendChild(defaultOption);
 
-    [...new Set(
-        items.map(x => String(x).trim()).filter(Boolean)
-    )].forEach(item => {
+    [...new Set(items.map(item => String(item).trim()).filter(Boolean))]
+        .forEach(item => {
+            const option = document.createElement("option");
 
-        const o = document.createElement("option");
+            option.value = item;
+            option.textContent = item;
 
-        o.value = item;
-        o.textContent = item;
-
-        select.appendChild(o);
-    });
+            select.appendChild(option);
+        });
 
     select.disabled = false;
 }
 
 function resetRegistrationDropdowns() {
-
     document.getElementById("regRegion").value = "";
 
-    populateDropdown("regDistrict",[],"Select District");
-    populateDropdown("regChurch",[],"Select Church");
+    populateDropdown("regDistrict", [], "Select District");
+    populateDropdown("regChurch", [], "Select Church");
 
     document.getElementById("regPastor").value = "";
 }
 
 function resetRecordsDropdowns() {
-
     document.getElementById("recRegion").value = "";
 
-    populateDropdown("recDistrict",[],"Select District");
-    populateDropdown("recChurch",[],"Select Church");
+    populateDropdown("recDistrict", [], "Select District");
+    populateDropdown("recChurch", [], "Select Church");
 
     selectedRecordCategory = "";
 
-    document.querySelectorAll(".category-button").forEach(b => {
-        b.classList.remove("active");
-    });
+    document.querySelectorAll(".category-button:not(.export-category-button)")
+        .forEach(button => button.classList.remove("active"));
 
     document.getElementById("memberSearchInput").value = "";
-
     document.getElementById("memberSearch").classList.remove("visible");
 
     displaySelectedChurch();
 }
 
-function loadDistricts(region,districtId,churchId) {
+function resetExportDropdowns() {
+    document.getElementById("exportRegion").value = "";
 
-    populateDropdown(
-        districtId,
-        Object.keys(churchData[region] || {}),
-        "Select District"
-    );
+    populateDropdown("exportDistrict", [], "Select District");
+    populateDropdown("exportChurch", [], "Select Church");
 
-    populateDropdown(churchId,[],"Select Church");
+    selectedExportCategory = "";
+
+    document.querySelectorAll(".export-category-button")
+        .forEach(button => button.classList.remove("active"));
+
+    document.getElementById("exportSearchInput").value = "";
+    document.getElementById("exportMemberSearch").classList.remove("visible");
+
+    displayPrintCsvRecords();
 }
 
-function loadChurches(region,district,churchId) {
+function loadDistricts(region, districtSelectId, churchSelectId) {
+    const districts = Object.keys(churchData[region] || {});
 
+    populateDropdown(districtSelectId, districts, "Select District");
+    populateDropdown(churchSelectId, [], "Select Church");
+}
+
+function loadChurches(region, district, churchSelectId) {
     const churches = churchData[region]?.[district] || [];
 
     populateDropdown(
-        churchId,
+        churchSelectId,
         churches,
         churches.length ? "Select Church" : "No churches available"
     );
 }
 
-// ========================================
-// REGISTRATION DROPDOWNS
-// ========================================
+/* ==================================================
+   REGISTRATION DROPDOWNS
+================================================== */
 
-document.getElementById("regRegion").addEventListener("change",function() {
-
-    loadDistricts(this.value,"regDistrict","regChurch");
-
+document.getElementById("regRegion").addEventListener("change", function() {
+    loadDistricts(this.value, "regDistrict", "regChurch");
     updateRegistrationPastor();
 });
 
-document.getElementById("regDistrict").addEventListener("change",function() {
-
+document.getElementById("regDistrict").addEventListener("change", function() {
     loadChurches(
         document.getElementById("regRegion").value,
         this.value,
@@ -661,21 +904,18 @@ document.getElementById("regDistrict").addEventListener("change",function() {
     updateRegistrationPastor();
 });
 
-document.getElementById("regChurch").addEventListener("change",updateRegistrationPastor);
+document.getElementById("regChurch").addEventListener("change", updateRegistrationPastor);
 
-// ========================================
-// RECORDS DROPDOWNS
-// ========================================
+/* ==================================================
+   RECORDS DROPDOWNS
+================================================== */
 
-document.getElementById("recRegion").addEventListener("change",function() {
-
-    loadDistricts(this.value,"recDistrict","recChurch");
-
+document.getElementById("recRegion").addEventListener("change", function() {
+    loadDistricts(this.value, "recDistrict", "recChurch");
     displaySelectedChurch();
 });
 
-document.getElementById("recDistrict").addEventListener("change",function() {
-
+document.getElementById("recDistrict").addEventListener("change", function() {
     loadChurches(
         document.getElementById("recRegion").value,
         this.value,
@@ -685,69 +925,160 @@ document.getElementById("recDistrict").addEventListener("change",function() {
     displaySelectedChurch();
 });
 
-document.getElementById("recChurch").addEventListener("change",displaySelectedChurch);
+document.getElementById("recChurch").addEventListener("change", displaySelectedChurch);
 
-// ========================================
-// CATEGORY BUTTONS
-// ========================================
+document.querySelectorAll(".category-button:not(.export-category-button)")
+    .forEach(button => {
+        button.addEventListener("click", function() {
+            document.querySelectorAll(".category-button:not(.export-category-button)")
+                .forEach(item => item.classList.remove("active"));
 
-document.querySelectorAll(".category-button").forEach(button => {
+            this.classList.add("active");
 
-    button.addEventListener("click",function() {
+            selectedRecordCategory = this.dataset.category;
 
-        document.querySelectorAll(".category-button").forEach(b => {
-            b.classList.remove("active");
+            document.getElementById("memberSearch").classList.add("visible");
+
+            displaySelectedChurch();
         });
+    });
+
+document.getElementById("memberSearchInput").addEventListener("input", displaySelectedChurch);
+
+/* ==================================================
+   EXPORT DROPDOWNS
+================================================== */
+
+document.getElementById("exportRegion").addEventListener("change", function() {
+    loadDistricts(this.value, "exportDistrict", "exportChurch");
+    displayPrintCsvRecords();
+});
+
+document.getElementById("exportDistrict").addEventListener("change", function() {
+    loadChurches(
+        document.getElementById("exportRegion").value,
+        this.value,
+        "exportChurch"
+    );
+
+    displayPrintCsvRecords();
+});
+
+document.getElementById("exportChurch").addEventListener("change", displayPrintCsvRecords);
+
+document.querySelectorAll(".export-category-button").forEach(button => {
+    button.addEventListener("click", function() {
+        document.querySelectorAll(".export-category-button")
+            .forEach(item => item.classList.remove("active"));
 
         this.classList.add("active");
 
-        selectedRecordCategory = this.dataset.category;
+        selectedExportCategory = this.dataset.category;
 
-        document.getElementById("memberSearch").classList.add("visible");
+        document.getElementById("exportMemberSearch").classList.add("visible");
 
-        displaySelectedChurch();
+        displayPrintCsvRecords();
     });
 });
 
-document.getElementById("memberSearchInput").addEventListener("input",displaySelectedChurch);
+document.getElementById("exportSearchInput").addEventListener("input", displayPrintCsvRecords);
 
-// ========================================
-// PASTOR
-// ========================================
+/* ==================================================
+   PASTOR INFORMATION
+================================================== */
 
 function updateRegistrationPastor() {
-
     const region = document.getElementById("regRegion").value;
     const district = document.getElementById("regDistrict").value;
     const church = document.getElementById("regChurch").value;
 
-    const input = document.getElementById("regPastor");
+    const pastorInput = document.getElementById("regPastor");
 
-    if(region && district && church) {
+    if (!pastorInput) return;
 
-        input.value = getPastors()[region+"|"+district+"|"+church] || "";
+    if (region && district && church) {
+        const key = getChurchKey(region, district, church);
+
+        const existingMemberPastor = getMembers().find(member =>
+            member.region === region &&
+            member.district === district &&
+            member.church === church &&
+            member.pastor
+        )?.pastor || "";
+
+        pastorInput.value =
+            getPastors()[key] ||
+            existingMemberPastor ||
+            "";
 
     } else {
-
-        input.value = "";
+        pastorInput.value = "";
     }
+
+    pastorInput.readOnly = false;
+    pastorInput.disabled = false;
 }
 
-// ========================================
-// REGISTER MEMBER
-// ========================================
+async function savePastor(region, district, church, pastorName) {
+    const existing = await supabaseClient
+        .from("pastors")
+        .select("*")
+        .eq("region", region)
+        .eq("district", district)
+        .eq("church", church)
+        .limit(1);
 
-document.getElementById("memberForm").addEventListener("submit",function(e) {
+    if (existing.error) throw existing.error;
 
-    e.preventDefault();
+    if (existing.data && existing.data.length > 0) {
+        let query = supabaseClient
+            .from("pastors")
+            .update({ pastor_name: pastorName });
 
-    if(!["admin","member"].includes(currentRole)) {
+        if (existing.data[0].id !== undefined) {
+            query = query.eq("id", existing.data[0].id);
+        } else {
+            query = query
+                .eq("region", region)
+                .eq("district", district)
+                .eq("church", church);
+        }
+
+        const { error } = await query;
+
+        if (error) throw error;
+
+    } else {
+        const { error } = await supabaseClient
+            .from("pastors")
+            .insert({
+                region,
+                district,
+                church,
+                pastor_name: pastorName
+            });
+
+        if (error) throw error;
+    }
+
+    const key = getChurchKey(region, district, church);
+    pastorsCache[key] = pastorName;
+}
+
+/* ==================================================
+   REGISTER OR UPDATE MEMBER
+================================================== */
+
+document.getElementById("memberForm").addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    if (!currentUser || !currentRole) {
         alert("Please log in first.");
         showPage("loginPage");
         return;
     }
 
-    if(currentRole === "member" && editingId !== null) {
+    if (currentRole === "member" && editingId !== null) {
         alert("Members are only allowed to register new members.");
         return;
     }
@@ -755,10 +1086,9 @@ document.getElementById("memberForm").addEventListener("submit",function(e) {
     const region = document.getElementById("regRegion").value;
     const district = document.getElementById("regDistrict").value;
     const church = document.getElementById("regChurch").value;
-
     const pastor = document.getElementById("regPastor").value.trim();
 
-    if(
+    if (
         !region ||
         !district ||
         !church ||
@@ -768,1751 +1098,1132 @@ document.getElementById("memberForm").addEventListener("submit",function(e) {
         return;
     }
 
-    const key = region+"|"+district+"|"+church;
+    const birthdayValue = document.getElementById("birthday").value.trim();
+    const birthdayISO = birthdayToISO(birthdayValue);
 
-    if(currentRole === "admin") {
-
-        const pastors = getPastors();
-
-        pastors[key] = pastor;
-
-        savePastors(pastors);
-    }
-
-    const member = {
-        id:editingId || Date.now(),
-
-        region,
-        district,
-        church,
-
-        category:document.getElementById("category").value,
-
-        lastName:document.getElementById("lastName").value.trim(),
-        firstName:document.getElementById("firstName").value.trim(),
-        middleName:document.getElementById("middleName").value.trim(),
-
-        age:document.getElementById("age").value,
-        birthday:document.getElementById("birthday").value,
-
-        contact:document.getElementById("contact").value.trim(),
-        address:document.getElementById("address").value.trim()
-    };
-
-    let members = getMembers();
-
-    if(editingId) {
-
-        members = members.map(m =>
-            m.id === editingId ? member : m
-        );
-
-    } else {
-
-        members.push(member);
-    }
-
-    saveMembers(members);
-    const recordIdToSave = editingId;
-
-    (async () => {
-        try {
-            if (!currentAuthUserId) throw new Error("Your login session has expired. Please log in again.");
-            if (currentRole === "admin" && recordIdToSave) {
-                const row = memberToRow(member, currentAuthUserId); delete row.id;
-                const { error } = await supabaseClient.from("members").update(row).eq("id", recordIdToSave);
-                if (error) throw error;
-            } else {
-                const { error } = await supabaseClient.from("members").insert(memberToRow(member, currentAuthUserId));
-                if (error) throw error;
-            }
-            if (currentRole === "admin") await saveCloudPastor(region, district, church, pastor);
-            await loadCloudData();
-            if (document.getElementById("recordsPage").classList.contains("active")) displaySelectedChurch();
-        } catch (error) {
-            showCloudError(error, "Could not save the record to the shared database");
-            // Keep the browser copy so the user's entry is not silently discarded.
-        }
-    })();
-
-    const message = document.getElementById("message");
-
-    message.textContent = editingId
-        ? "Member information updated successfully!"
-        : "Member registered successfully!";
-
-    message.style.display = "block";
-
-    editingId = null;
-
-    document.getElementById("submitButton").textContent = "Register Member";
-
-    this.reset();
-
-    resetRegistrationDropdowns();
-
-    setTimeout(() => {
-        message.style.display = "none";
-    },4000);
-});
-
-// ========================================
-// TABLE CELL
-// ========================================
-
-function createCell(value) {
-
-    const td = document.createElement("td");
-
-    td.textContent = value || "-";
-
-    return td;
-}
-
-// ========================================
-// DISPLAY RECORDS
-// ========================================
-
-function displaySelectedChurch() {
-
-    const display = document.getElementById("recordsDisplay");
-
-    if(currentRole !== "admin") {
-
-        display.replaceChildren();
-
-        const p = document.createElement("p");
-
-        p.className = "empty-message";
-        p.textContent =
-            "Access denied. Only the administrator can view membership records.";
-
-        display.appendChild(p);
-
+    if (birthdayValue && !/^\d{4}-\d{2}-\d{2}$/.test(birthdayISO || "")) {
+        alert("Please enter a valid birthday in MM/DD/YYYY format.");
+        document.getElementById("birthday").focus();
         return;
     }
 
+    const member = {
+        id: editingId,
+        region,
+        district,
+        church,
+        pastor,
+        category: document.getElementById("category").value,
+        lastName: document.getElementById("lastName").value.trim(),
+        firstName: document.getElementById("firstName").value.trim(),
+        middleName: document.getElementById("middleName").value.trim(),
+        age: document.getElementById("age").value,
+        birthday: birthdayISO,
+        contact: document.getElementById("contact").value.trim(),
+        address: document.getElementById("address").value.trim()
+    };
+
+    const button = document.getElementById("submitButton");
+    button.disabled = true;
+
+    try {
+        /* ONLY ADMIN UPDATES SHARED PASTOR DIRECTORY */
+        if (currentRole === "admin") {
+            await savePastor(region, district, church, pastor);
+        }
+
+        const databaseMember = toDatabaseMember(member);
+
+        if (editingId !== null) {
+            const { error } = await supabaseClient
+                .from("members")
+                .update(databaseMember)
+                .eq("id", editingId);
+
+            if (error) throw error;
+
+        } else {
+            databaseMember.created_by = currentUser.id;
+
+            const { error } = await supabaseClient
+                .from("members")
+                .insert(databaseMember);
+
+            if (error) throw error;
+        }
+
+        await refreshDatabase();
+
+        showMessage(
+            "message",
+            editingId !== null
+                ? "Member information updated successfully!"
+                : "Member registered successfully!",
+            "#087443"
+        );
+
+        editingId = null;
+
+        button.textContent = "Register Member";
+
+        this.reset();
+        resetRegistrationDropdowns();
+
+        setTimeout(() => hideMessage("message"), 4000);
+
+    } catch (error) {
+        console.error("Member save error:", error);
+
+        alert(
+            "Unable to save member record.\n\n" +
+            error.message
+        );
+
+    } finally {
+        button.disabled = false;
+    }
+});
+
+/* ==================================================
+   TABLE CELL
+================================================== */
+
+function createCell(value) {
+    const cell = document.createElement("td");
+    cell.textContent = value || "-";
+    return cell;
+}
+
+/* ==================================================
+   DISPLAY MEMBERSHIP RECORDS
+================================================== */
+
+function displaySelectedChurch() {
     const region = document.getElementById("recRegion").value;
     const district = document.getElementById("recDistrict").value;
     const church = document.getElementById("recChurch").value;
 
     const category = selectedRecordCategory;
+    const searchTerm = document.getElementById("memberSearchInput").value.trim().toLowerCase();
 
-    const term = document.getElementById("memberSearchInput")
-        .value.trim().toLowerCase();
+    const display = document.getElementById("recordsDisplay");
 
     display.replaceChildren();
 
-    if(
+    if (
         !region ||
         !district ||
         !church ||
         !(churchData[region]?.[district] || []).includes(church) ||
         !category
     ) {
-
-        const p = document.createElement("p");
-
-        p.className = "empty-message";
-
-        p.textContent =
+        const message = document.createElement("p");
+        message.className = "empty-message";
+        message.textContent =
             "Please select Region, District, Church, and a membership category to view records.";
 
-        display.appendChild(p);
-
+        display.appendChild(message);
         return;
     }
 
-    const all = getMembers().filter(m =>
-        m.region === region &&
-        m.district === district &&
-        m.church === church
+    const allChurchMembers = getMembers().filter(member =>
+        member.region === region &&
+        member.district === district &&
+        member.church === church
     );
 
-    const filtered = all
-        .filter(m => m.category === category)
-        .filter(m => {
+    const categoryMembers = allChurchMembers.filter(member =>
+        member.category === category
+    );
 
-            const name = [
-                m.firstName,
-                m.middleName,
-                m.lastName
-            ].filter(Boolean).join(" ").toLowerCase();
+    const members = categoryMembers.filter(member => {
+        const fullName = [
+            member.firstName,
+            member.middleName,
+            member.lastName
+        ].filter(Boolean).join(" ").toLowerCase();
 
-            return name.includes(term);
-        });
+        return fullName.includes(searchTerm);
+    });
 
-    const info = document.createElement("p");
+    const key = getChurchKey(region, district, church);
 
-    info.className = "subtitle";
-    info.textContent = region+" / "+district+" / "+church;
+    const pastor =
+        getPastors()[key] ||
+        allChurchMembers.find(member => member.pastor)?.pastor ||
+        "Not yet assigned";
 
-    display.appendChild(info);
+    const locationInfo = document.createElement("p");
+    locationInfo.className = "subtitle";
+    locationInfo.textContent = `${region} / ${district} / ${church}`;
+    display.appendChild(locationInfo);
 
-    const pastor = document.createElement("p");
-
-    pastor.className = "subtitle";
-
-    pastor.textContent =
-        "Pastor: "+
-        (getPastors()[region+"|"+district+"|"+church] || "Not yet assigned");
-
-    display.appendChild(pastor);
+    const pastorInfo = document.createElement("p");
+    pastorInfo.className = "subtitle";
+    pastorInfo.textContent = "Pastor: " + pastor;
+    display.appendChild(pastorInfo);
 
     const card = document.createElement("div");
-
     card.className = "category-card";
 
-    const header = document.createElement("div");
-
-    header.className = "category-header";
+    const categoryHeader = document.createElement("div");
+    categoryHeader.className = "category-header";
 
     const title = document.createElement("h3");
-
     title.textContent = category;
 
     const badge = document.createElement("span");
-
     badge.className = "count-badge";
-    badge.textContent = filtered.length+" Members";
+    badge.textContent = members.length + " Members";
 
-    header.append(title,badge);
+    categoryHeader.append(title, badge);
+    card.appendChild(categoryHeader);
 
-    card.appendChild(header);
+    if (members.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty-message";
 
-    if(!filtered.length) {
+        empty.textContent = searchTerm
+            ? `No members found matching "${searchTerm}".`
+            : `No ${category.toLowerCase()} members added yet.`;
 
-        const p = document.createElement("p");
-
-        p.className = "empty-message";
-
-        p.textContent = term
-            ? 'No members found matching "'+term+'".'
-            : "No "+category.toLowerCase()+" members added yet.";
-
-        card.appendChild(p);
+        card.appendChild(empty);
 
     } else {
-
         const wrapper = document.createElement("div");
-
         wrapper.className = "member-table-wrapper";
 
         const table = document.createElement("table");
-
         table.className = "member-table";
 
         const thead = document.createElement("thead");
-
-        const tr = document.createElement("tr");
+        const headerRow = document.createElement("tr");
 
         [
-            "No.",
-            "Full Name",
-            "Age",
-            "Birthday",
-            "Contact Number",
-            "Home Address",
-            "Action"
-        ].forEach(text => {
-
+            "No.", "Full Name", "Age", "Birthday",
+            "Contact Number", "Home Address", "Action"
+        ].forEach(label => {
             const th = document.createElement("th");
-
-            th.textContent = text;
-
-            tr.appendChild(th);
+            th.textContent = label;
+            headerRow.appendChild(th);
         });
 
-        thead.appendChild(tr);
-
+        thead.appendChild(headerRow);
         table.appendChild(thead);
 
         const tbody = document.createElement("tbody");
 
-        filtered.forEach((member,index) => {
-
+        members.forEach((member, index) => {
             const row = document.createElement("tr");
 
-            const name = [
+            const fullName = [
                 member.firstName,
                 member.middleName,
                 member.lastName
             ].filter(Boolean).join(" ");
 
-            row.appendChild(createCell(index+1));
-            row.appendChild(createCell(name));
+            row.appendChild(createCell(index + 1));
+            row.appendChild(createCell(fullName));
             row.appendChild(createCell(member.age));
-            row.appendChild(createCell(member.birthday));
+            row.appendChild(createCell(birthdayForDisplay(member.birthday)));
             row.appendChild(createCell(member.contact));
             row.appendChild(createCell(member.address));
 
-            const action = document.createElement("td");
+            const actionCell = document.createElement("td");
 
-            const edit = document.createElement("button");
+            if (currentRole === "admin") {
+                const edit = document.createElement("button");
+                edit.type = "button";
+                edit.className = "edit-button";
+                edit.textContent = "Edit";
+                edit.addEventListener("click", () => editMember(member.id));
 
-            edit.className = "edit-button";
-            edit.textContent = "Edit";
-            edit.onclick = () => editMember(member.id);
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.className = "delete-button";
+                remove.textContent = "Delete";
+                remove.addEventListener("click", () => deleteMember(member.id));
 
-            const remove = document.createElement("button");
+                actionCell.append(edit, remove);
+            } else {
+                actionCell.textContent = "—";
+            }
 
-            remove.className = "delete-button";
-            remove.textContent = "Delete";
-            remove.onclick = () => deleteMember(member.id);
-
-            action.append(edit,remove);
-
-            row.appendChild(action);
-
+            row.appendChild(actionCell);
             tbody.appendChild(row);
         });
 
         table.appendChild(tbody);
-
         wrapper.appendChild(table);
-
         card.appendChild(wrapper);
     }
 
     display.appendChild(card);
 
-    const footer = document.createElement("div");
+    const totalFooter = document.createElement("div");
+    totalFooter.className = "church-total-footer";
 
-    footer.className = "church-total-footer";
+    const totalLabel = document.createElement("span");
+    totalLabel.textContent = searchTerm
+        ? `Matching ${category} Members:`
+        : `Total ${category}:`;
 
-    const label = document.createElement("span");
+    const totalCount = document.createElement("strong");
+    totalCount.textContent = members.length + " Members";
 
-    label.textContent = term
-        ? "Matching "+category+" Members:"
-        : "Total "+category+":";
-
-    const count = document.createElement("strong");
-
-    count.textContent = filtered.length+" Members";
-
-    footer.append(label,count);
-
-    display.appendChild(footer);
+    totalFooter.append(totalLabel, totalCount);
+    display.appendChild(totalFooter);
 }
 
-// ========================================
-// EDIT MEMBER
-// ========================================
+/* ==================================================
+   DISPLAY PRINT RECORDS / CSV PREVIEW
+================================================== */
 
-function editMember(id) {
+function displayPrintCsvRecords() {
+    const display = document.getElementById("exportRecordsDisplay");
 
-    if(currentRole !== "admin") {
-        alert("Only the administrator can edit member records.");
-        return;
-    }
-
-    const member = getMembers().find(m => m.id === id);
-
-    if(!member) return;
-
-    editingId = id;
-
-    showPage("registerPage");
-
-    document.getElementById("regRegion").value = member.region;
-
-    loadDistricts(member.region,"regDistrict","regChurch");
-
-    document.getElementById("regDistrict").value = member.district;
-
-    loadChurches(member.region,member.district,"regChurch");
-
-    document.getElementById("regChurch").value = member.church;
-
-    [
-        "category",
-        "lastName",
-        "firstName",
-        "middleName",
-        "age",
-        "birthday",
-        "contact",
-        "address"
-    ].forEach(id => {
-
-        const property = id === "category" ? "category" : id;
-
-        document.getElementById(id).value = member[property] || "";
-    });
-
-    updateRegistrationPastor();
-
-    document.getElementById("submitButton").textContent = "Save Member";
-
-    const message = document.getElementById("message");
-
-    message.textContent =
-        "Editing member information. Save your changes when finished.";
-
-    message.style.display = "block";
-}
-
-// ========================================
-// DELETE MEMBER
-// ========================================
-
-function deleteMember(id) {
-
-    if(currentRole !== "admin") {
-        alert("Only the administrator can delete member records.");
-        return;
-    }
-
-    if(!confirm("Are you sure you want to delete this member?")) return;
-
-    saveMembers(getMembers().filter(m => m.id !== id));
-    (async () => {
-        const { error } = await supabaseClient.from("members").delete().eq("id", id);
-        if (error) { showCloudError(error, "Could not delete the shared record"); return; }
-        await loadCloudData(); displaySelectedChurch();
-    })();
-    displaySelectedChurch();
-}
-
-
-// ========================================
-// RESET MEMBER ACCOUNT PASSWORD
-// ========================================
-
-function resetMemberPassword(id) {
-
-    if(currentRole !== "admin") {
-        alert("Only administrators can reset member passwords.");
-        return;
-    }
-
-    const accounts = getAccounts();
-
-    const account = accounts.find(a => a.id === id);
-
-    if(!account) {
-        alert("Member account not found.");
-        return;
-    }
-
-    if(!confirm(
-        "Are you sure you want to reset the password for "+
-        account.fullName+"?"
-    )) return;
-
-    const temporary = prompt(
-        "ADMINISTRATOR PASSWORD RESET\n\n"+
-        "Member: "+account.fullName+"\n"+
-        "Username: "+account.username+"\n\n"+
-        "Enter the temporary password you want to assign:"
-    );
-
-    if(temporary === null) return;
-
-    if(temporary.trim().length < 6) {
-        alert("The temporary password must contain at least 6 characters.");
-        return;
-    }
-
-    const confirmTemporary = prompt("Confirm the temporary password:");
-
-    if(confirmTemporary === null) return;
-
-    if(temporary !== confirmTemporary) {
-        alert("The temporary passwords do not match. Please try again.");
-        return;
-    }
-
-    account.password = temporary;
-    account.mustChangePassword = true;
-
-    saveAccounts(accounts);
-
-    displayMemberAccounts();
-
-    alert(
-        "PASSWORD RESET SUCCESSFUL!\n\n"+
-        "Member: "+account.fullName+"\n"+
-        "Username: "+account.username+"\n"+
-        "Temporary Password: "+temporary+"\n\n"+
-        "Give this password privately to the member.\n\n"+
-        "The member must create a new password after logging in."
-    );
-}
-
-// ========================================
-// MANAGE MEMBER ACCOUNTS
-// ========================================
-
-function displayMemberAccounts() {
-
-    if(currentRole !== "admin") return;
-
-    const display = document.getElementById("accountManagementDisplay");
-
-    const term = document.getElementById("accountSearch")
-        .value.trim().toLowerCase();
-
-    const accounts = getAccounts().filter(a =>
-        (a.fullName || "").toLowerCase().includes(term) ||
-        (a.username || "").toLowerCase().includes(term)
-    );
+    if (!display) return;
 
     display.replaceChildren();
 
-    if(!accounts.length) {
-
-        const p = document.createElement("p");
-
-        p.className = "empty-message";
-        p.textContent = "No member accounts found.";
-
-        display.appendChild(p);
-
+    if (currentRole !== "admin") {
+        const message = document.createElement("p");
+        message.className = "empty-message";
+        message.textContent = "Only the administrator can access this page.";
+        display.appendChild(message);
         return;
     }
 
-    const table = document.createElement("table");
+    const region = document.getElementById("exportRegion").value;
+    const district = document.getElementById("exportDistrict").value;
+    const church = document.getElementById("exportChurch").value;
+    const category = selectedExportCategory;
 
-    table.className = "account-management-table";
+    const searchTerm = document.getElementById("exportSearchInput").value.trim().toLowerCase();
 
-    const thead = document.createElement("thead");
+    if (
+        !region ||
+        !district ||
+        !church ||
+        !(churchData[region]?.[district] || []).includes(church) ||
+        !category
+    ) {
+        const message = document.createElement("p");
+        message.className = "empty-message";
+        message.textContent =
+            "Please select Region, District, Church, and a membership category to view records.";
 
-    const tr = document.createElement("tr");
+        display.appendChild(message);
+        return;
+    }
 
-    ["No.","Full Name","Username","Password","Actions"].forEach(label => {
+    const allChurchMembers = getMembers().filter(member =>
+        member.region === region &&
+        member.district === district &&
+        member.church === church
+    );
 
-        const th = document.createElement("th");
+    const allMembers = allChurchMembers.filter(member =>
+        member.category === category
+    );
 
-        th.textContent = label;
+    const members = allMembers.filter(member => {
+        const fullName = [
+            member.firstName,
+            member.middleName,
+            member.lastName
+        ].filter(Boolean).join(" ").toLowerCase();
 
-        tr.appendChild(th);
+        return fullName.includes(searchTerm);
     });
 
-    thead.appendChild(tr);
+    const key = getChurchKey(region, district, church);
 
-    table.appendChild(thead);
+    const pastor =
+        getPastors()[key] ||
+        allChurchMembers.find(member => member.pastor)?.pastor ||
+        "Not yet assigned";
 
-    const tbody = document.createElement("tbody");
+    const locationInfo = document.createElement("p");
+    locationInfo.className = "subtitle";
+    locationInfo.textContent = `${region} / ${district} / ${church}`;
+    display.appendChild(locationInfo);
 
-    accounts.forEach((account,index) => {
+    const pastorInfo = document.createElement("p");
+    pastorInfo.className = "subtitle";
+    pastorInfo.textContent = "Pastor: " + pastor;
+    display.appendChild(pastorInfo);
 
-        const row = document.createElement("tr");
+    const card = document.createElement("div");
+    card.className = "category-card";
 
-        [index+1,account.fullName,account.username,"••••••••"].forEach(value => {
+    const categoryHeader = document.createElement("div");
+    categoryHeader.className = "category-header";
 
-            const td = document.createElement("td");
+    const title = document.createElement("h3");
+    title.textContent = category;
 
-            td.textContent = value;
+    const badge = document.createElement("span");
+    badge.className = "count-badge";
+    badge.textContent = members.length + " Members";
 
-            row.appendChild(td);
+    categoryHeader.append(title, badge);
+    card.appendChild(categoryHeader);
+
+    if (members.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty-message";
+
+        empty.textContent = searchTerm
+            ? `No members found matching "${searchTerm}".`
+            : `No ${category.toLowerCase()} members added yet.`;
+
+        card.appendChild(empty);
+
+    } else {
+        const wrapper = document.createElement("div");
+        wrapper.className = "member-table-wrapper";
+
+        const table = document.createElement("table");
+        table.className = "member-table";
+
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+
+        [
+            "No.", "Full Name", "Age", "Birthday",
+            "Contact Number", "Home Address"
+        ].forEach(label => {
+            const th = document.createElement("th");
+            th.textContent = label;
+            headerRow.appendChild(th);
         });
 
-        const actions = document.createElement("td");
+        thead.appendChild(headerRow);
+        table.appendChild(thead);
 
-        actions.className = "account-actions";
+        const tbody = document.createElement("tbody");
 
-        const edit = document.createElement("button");
+        members.forEach((member, index) => {
+            const row = document.createElement("tr");
 
-        edit.className = "edit-button";
-        edit.textContent = "Edit";
-        edit.onclick = () => editMemberAccount(account.id);
+            const fullName = [
+                member.firstName,
+                member.middleName,
+                member.lastName
+            ].filter(Boolean).join(" ");
 
-        const reset = document.createElement("button");
+            row.appendChild(createCell(index + 1));
+            row.appendChild(createCell(fullName));
+            row.appendChild(createCell(member.age));
+            row.appendChild(createCell(birthdayForDisplay(member.birthday)));
+            row.appendChild(createCell(member.contact));
+            row.appendChild(createCell(member.address));
 
-        reset.className = "reset-button";
-        reset.textContent = "Reset Password";
-        reset.onclick = () => resetMemberPassword(account.id);
+            tbody.appendChild(row);
+        });
 
-        const remove = document.createElement("button");
+        table.appendChild(tbody);
+        wrapper.appendChild(table);
+        card.appendChild(wrapper);
+    }
 
-        remove.className = "delete-button";
-        remove.textContent = "Delete";
-        remove.onclick = () => deleteMemberAccount(account.id);
+    display.appendChild(card);
 
-        actions.append(edit,reset,remove);
+    const totalFooter = document.createElement("div");
+    totalFooter.className = "church-total-footer";
 
-        row.appendChild(actions);
+    const totalLabel = document.createElement("span");
+    totalLabel.textContent = searchTerm
+        ? `Matching ${category} Members:`
+        : `Total ${category}:`;
 
-        tbody.appendChild(row);
-    });
+    const totalCount = document.createElement("strong");
+    totalCount.textContent = members.length + " Members";
 
-    table.appendChild(tbody);
-
-    display.appendChild(table);
+    totalFooter.append(totalLabel, totalCount);
+    display.appendChild(totalFooter);
 }
 
-function editMemberAccount(id) {
+/* ==================================================
+   SELECTED EXPORT RECORDS
+================================================== */
 
-    if(currentRole !== "admin") return;
+function getSelectedRecordsForExport() {
+    const region = document.getElementById("exportRegion").value;
+    const district = document.getElementById("exportDistrict").value;
+    const church = document.getElementById("exportChurch").value;
+    const category = selectedExportCategory;
 
-    const accounts = getAccounts();
+    const searchTerm = document.getElementById("exportSearchInput").value.trim().toLowerCase();
 
-    const account = accounts.find(a => a.id === id);
-
-    if(!account) return;
-
-    const name = prompt("Edit full name:",account.fullName);
-
-    if(name === null) return;
-
-    const username = prompt("Edit username:",account.username);
-
-    if(username === null) return;
-
-    const password = prompt(
-        "Enter a new password, or leave blank to keep the current password:"
-    );
-
-    if(password === null) return;
-
-    const cleanName = name.trim();
-    const cleanUsername = username.trim();
-
-    if(
-        !cleanName ||
-        cleanUsername.length < 4 ||
-        cleanUsername.length > 30
+    if (
+        !region ||
+        !district ||
+        !church ||
+        !(churchData[region]?.[district] || []).includes(church) ||
+        !category
     ) {
-        alert("Please enter a name and a username between 4 and 30 characters.");
-        return;
+        alert("Please select Region, District, Church, and Category first.");
+        return null;
     }
 
-    if(accounts.some(a =>
-        a.id !== id &&
-        a.username.toLowerCase() === cleanUsername.toLowerCase()
-    )) {
-        alert("That username is already used by another account.");
-        return;
-    }
+    return getMembers().filter(member => {
+        if (
+            member.region !== region ||
+            member.district !== district ||
+            member.church !== church ||
+            member.category !== category
+        ) {
+            return false;
+        }
 
-    if(password && password.length < 6) {
-        alert("New password must be at least 6 characters long.");
-        return;
-    }
+        const fullName = [
+            member.firstName,
+            member.middleName,
+            member.lastName
+        ].filter(Boolean).join(" ").toLowerCase();
 
-    account.fullName = cleanName;
-    account.username = cleanUsername;
-
-    if(password) {
-        account.password = password;
-        account.mustChangePassword = false;
-    }
-
-    saveAccounts(accounts);
-
-    displayMemberAccounts();
-}
-
-function deleteMemberAccount(id) {
-
-    if(currentRole !== "admin") return;
-
-    if(!confirm("Are you sure you want to delete this member account?")) {
-        return;
-    }
-
-    saveAccounts(
-        getAccounts().filter(a => a.id !== id)
-    );
-
-    displayMemberAccounts();
-}
-
-document.getElementById("accountSearch").addEventListener(
-    "input",
-    displayMemberAccounts
-);
-
-// ========================================
-// EXCEL / CSV DATABASE
-// ========================================
-
-const membershipHeaders = [
-    "id",
-    "region",
-    "district",
-    "church",
-    "pastor",
-    "category",
-    "lastName",
-    "firstName",
-    "middleName",
-    "age",
-    "birthday",
-    "contact",
-    "address"
-];
-
-function checkExcelAdminAccess() {
-
-    if(currentRole !== "admin") {
-
-        alert("Access denied. Only administrators can use Excel/CSV tools.");
-
-        return false;
-    }
-
-    return true;
-}
-
-function getLatestMembershipData() {
-
-    const pastors = getPastors();
-
-    return getMembers().map(member => {
-
-        const key = member.region+"|"+member.district+"|"+member.church;
-
-        return {
-            id:member.id,
-            region:member.region || "",
-            district:member.district || "",
-            church:member.church || "",
-            pastor:pastors[key] || "",
-            category:member.category || "",
-            lastName:member.lastName || "",
-            firstName:member.firstName || "",
-            middleName:member.middleName || "",
-            age:member.age || "",
-            birthday:member.birthday || "",
-            contact:member.contact || "",
-            address:member.address || ""
-        };
+        return fullName.includes(searchTerm);
     });
 }
 
-// ========================================
-// CREATE EXCEL WORKBOOK
-// ========================================
+/* ==================================================
+   CSV DOWNLOAD
+================================================== */
 
-function createMembershipWorkbook(data) {
-
-    if(typeof XLSX === "undefined") {
-        throw new Error(
-            "Excel library is unavailable. Please check your internet connection."
-        );
+function exportSelectedRecordsCSV() {
+    if (currentRole !== "admin") {
+        alert("Only the administrator can export membership records.");
+        return;
     }
 
-    const workbook = XLSX.utils.book_new();
+    const members = getSelectedRecordsForExport();
 
-    const rows = [
-        membershipHeaders,
-        ...data.map(m => membershipHeaders.map(h => m[h] ?? ""))
+    if (members === null) return;
+
+    if (members.length === 0) {
+        alert("No membership records available to download.");
+        return;
+    }
+
+    const headers = [
+        "No.", "Region", "District", "Church", "Category",
+        "Last Name", "First Name", "Middle Name", "Age",
+        "Birthday", "Contact Number", "Home Address"
     ];
 
-    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    const rows = members.map((member, index) => [
+        index + 1,
+        member.region,
+        member.district,
+        member.church,
+        member.category,
+        member.lastName,
+        member.firstName,
+        member.middleName,
+        member.age,
+        birthdayForDisplay(member.birthday),
+        member.contact,
+        member.address
+    ]);
 
-    sheet["!cols"] = [
-        {wch:15},
-        {wch:15},
-        {wch:15},
-        {wch:24},
-        {wch:24},
-        {wch:15},
-        {wch:20},
-        {wch:20},
-        {wch:20},
-        {wch:10},
-        {wch:15},
-        {wch:18},
-        {wch:35}
-    ];
+    const escapeCSV = value =>
+        '"' + String(value ?? "").replace(/"/g, '""') + '"';
 
-    XLSX.utils.book_append_sheet(workbook,sheet,"Members");
+    const csvContent = [headers, ...rows]
+        .map(row => row.map(escapeCSV).join(","))
+        .join("\r\n");
 
-    const pastors = getPastors();
-
-    const pastorRows = [
-        ["region","district","church","pastor"],
-        ...Object.entries(pastors).map(([key,pastor]) => [
-            ...key.split("|"),
-            pastor || ""
-        ])
-    ];
-
-    const pastorSheet = XLSX.utils.aoa_to_sheet(pastorRows);
-
-    XLSX.utils.book_append_sheet(
-        workbook,
-        pastorSheet,
-        "Pastor Assignments"
-    );
-
-    return workbook;
-}
-
-// ========================================
-// DOWNLOAD BLANK EXCEL
-// ========================================
-
-function downloadBlankExcel() {
-
-    if(!checkExcelAdminAccess()) return;
-
-    const workbook = XLSX.utils.book_new();
-
-    XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.aoa_to_sheet([membershipHeaders]),
-        "Members"
-    );
-
-    XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.aoa_to_sheet([
-            ["region","district","church","pastor"]
-        ]),
-        "Pastor Assignments"
-    );
-
-    XLSX.writeFile(
-        workbook,
-        "COG_Membership_Blank_Template.xlsx"
-    );
-}
-
-// ========================================
-// CSV FUNCTIONS
-// ========================================
-
-function escapeCSV(value) {
-
-    return '"'+String(value ?? "").replace(/"/g,'""')+'"';
-}
-
-function downloadCSVContent(content,filename) {
-
-    const blob = new Blob(
-        ["\uFEFF"+content],
-        {type:"text/csv;charset=utf-8;"}
-    );
+    const blob = new Blob(["\uFEFF" + csvContent], {
+        type: "text/csv;charset=utf-8;"
+    });
 
     const url = URL.createObjectURL(blob);
-
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = filename;
+    link.download = "COG_Membership_Records.csv";
 
     document.body.appendChild(link);
-
     link.click();
-
     link.remove();
 
-    setTimeout(() => URL.revokeObjectURL(url),1000);
+    URL.revokeObjectURL(url);
 }
 
-function downloadBlankCSV() {
+/* ==================================================
+   EXCEL DOWNLOAD
+================================================== */
 
-    if(!checkExcelAdminAccess()) return;
-
-    downloadCSVContent(
-        membershipHeaders.join(",")+"\r\n",
-        "COG_Membership_Blank_Template.csv"
-    );
-}
-
-// ========================================
-// EXPORT LATEST EXCEL
-// ========================================
-
-function exportLatestExcel() {
-
-    if(!checkExcelAdminAccess()) return;
-
-    try {
-
-        XLSX.writeFile(
-            createMembershipWorkbook(getLatestMembershipData()),
-            "COG_Latest_Membership_Records.xlsx"
-        );
-
-    } catch(error) {
-
-        alert("Excel export failed: "+error.message);
+function downloadSelectedRecordsExcel() {
+    if (currentRole !== "admin") {
+        alert("Only the administrator can download membership records.");
+        return;
     }
-}
 
-// ========================================
-// EXPORT LATEST CSV
-// ========================================
+    const members = getSelectedRecordsForExport();
 
-function exportLatestCSV() {
+    if (members === null) return;
 
-    if(!checkExcelAdminAccess()) return;
+    if (members.length === 0) {
+        alert("No membership records available to download.");
+        return;
+    }
 
-    const data = getLatestMembershipData();
+    if (typeof XLSX === "undefined") {
+        alert("Excel library did not load. Refresh the page.");
+        return;
+    }
 
-    const rows = [
-        membershipHeaders.map(escapeCSV).join(","),
-
-        ...data.map(m =>
-            membershipHeaders.map(h => escapeCSV(m[h])).join(",")
-        )
+    const headers = [
+        "No.", "Region", "District", "Church", "Category",
+        "Last Name", "First Name", "Middle Name", "Age",
+        "Birthday", "Contact Number", "Home Address"
     ];
 
-    downloadCSVContent(
-        rows.join("\r\n"),
-        "COG_Latest_Membership_Records.csv"
+    const rows = members.map((member, index) => [
+        index + 1,
+        member.region,
+        member.district,
+        member.church,
+        member.category,
+        member.lastName,
+        member.firstName,
+        member.middleName,
+        member.age,
+        birthdayForDisplay(member.birthday),
+        member.contact,
+        member.address
+    ]);
+
+    const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+
+    worksheet["!cols"] = [
+        { wch: 8 }, { wch: 15 }, { wch: 15 },
+        { wch: 22 }, { wch: 15 }, { wch: 20 },
+        { wch: 20 }, { wch: 20 }, { wch: 8 },
+        { wch: 15 }, { wch: 18 }, { wch: 30 }
+    ];
+
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        "Membership Records"
     );
+
+    XLSX.writeFile(workbook, "COG_Membership_Records.xlsx");
 }
 
-// ========================================
-// PREVIEW LATEST RECORDS
-// ========================================
+/* ==================================================
+   PRINT RECORDS
+================================================== */
 
-function previewLatestRecords() {
-
-    if(currentRole !== "admin") return;
-
-    const data = getLatestMembershipData();
-
-    const preview = document.getElementById("excelPreview");
-
-    preview.replaceChildren();
-
-    if(!data.length) {
-
-        const p = document.createElement("p");
-
-        p.className = "empty-message";
-        p.textContent = "No membership records available.";
-
-        preview.appendChild(p);
-
+function printSelectedRecords() {
+    if (currentRole !== "admin") {
+        alert("Only the administrator can print membership records.");
         return;
     }
 
-    const table = document.createElement("table");
+    const members = getSelectedRecordsForExport();
 
-    table.className = "member-table";
+    if (members === null) return;
 
-    const thead = document.createElement("thead");
-
-    const header = document.createElement("tr");
-
-    membershipHeaders.forEach(h => {
-
-        const th = document.createElement("th");
-
-        th.textContent = h;
-
-        header.appendChild(th);
-    });
-
-    thead.appendChild(header);
-
-    table.appendChild(thead);
-
-    const tbody = document.createElement("tbody");
-
-    data.forEach(member => {
-
-        const row = document.createElement("tr");
-
-        membershipHeaders.forEach(h => {
-
-            const td = document.createElement("td");
-
-            td.textContent = member[h] ?? "";
-
-            row.appendChild(td);
-        });
-
-        tbody.appendChild(row);
-    });
-
-    table.appendChild(tbody);
-
-    preview.appendChild(table);
-
-    const count = document.createElement("p");
-
-    count.className = "subtitle";
-
-    count.textContent =
-        "Total latest membership records: "+data.length;
-
-    preview.appendChild(count);
-}
-
-// ========================================
-// ORGANIZED REGION / DISTRICT / CHURCH
-// ========================================
-
-// GET GROUPED RECORDS
-
-function getOrganizedGroups(level) {
-
-    const data = getLatestMembershipData();
-
-    const groups = [];
-
-    if(level === "region") {
-
-        Object.keys(churchData).forEach(region => {
-
-            groups.push({
-                title:region,
-                region,
-                members:data.filter(m => m.region === region)
-            });
-        });
-    }
-
-    else if(level === "district") {
-
-        Object.entries(churchData).forEach(([region,districts]) => {
-
-            Object.keys(districts).forEach(district => {
-
-                groups.push({
-                    title:region+" - "+district,
-                    region,
-                    district,
-                    members:data.filter(m =>
-                        m.region === region &&
-                        m.district === district
-                    )
-                });
-            });
-        });
-    }
-
-    else if(level === "church") {
-
-        Object.entries(churchData).forEach(([region,districts]) => {
-
-            Object.entries(districts).forEach(([district,churches]) => {
-
-                churches.forEach(church => {
-
-                    groups.push({
-                        title:church,
-                        region,
-                        district,
-                        church,
-                        members:data.filter(m =>
-                            m.region === region &&
-                            m.district === district &&
-                            m.church === church
-                        )
-                    });
-                });
-            });
-        });
-    }
-
-    return groups;
-}
-
-// CLEAN EXCEL SHEET NAME
-
-function cleanSheetName(name,usedNames) {
-
-    let clean = String(name)
-        .replace(/[\\/?*[\]:]/g,"-")
-        .substring(0,31);
-
-    if(!clean) clean = "Report";
-
-    let result = clean;
-
-    let counter = 1;
-
-    while(usedNames.has(result)) {
-
-        const suffix = "-"+counter++;
-
-        result = clean.substring(0,31-suffix.length)+suffix;
-    }
-
-    usedNames.add(result);
-
-    return result;
-}
-
-// ========================================
-// GROUPED EXCEL EXPORT
-// ========================================
-
-function exportGroupedExcel(level) {
-
-    if(!checkExcelAdminAccess()) return;
-
-    try {
-
-        if(typeof XLSX === "undefined") {
-            throw new Error("Excel library is unavailable.");
-        }
-
-        const groups = getOrganizedGroups(level);
-
-        const workbook = XLSX.utils.book_new();
-
-        const usedNames = new Set();
-
-        groups.forEach(group => {
-
-            const rows = [
-                ["COG GLOBAL COMMUNITY MISSION INC."],
-                ["MEMBERSHIP RECORDS"],
-                [group.title],
-                ["Total Members: "+group.members.length],
-                [],
-                membershipHeaders,
-                ...group.members.map(m =>
-                    membershipHeaders.map(h => m[h] ?? "")
-                )
-            ];
-
-            const sheet = XLSX.utils.aoa_to_sheet(rows);
-
-            sheet["!cols"] = [
-                {wch:15},
-                {wch:15},
-                {wch:15},
-                {wch:24},
-                {wch:24},
-                {wch:15},
-                {wch:20},
-                {wch:20},
-                {wch:20},
-                {wch:10},
-                {wch:15},
-                {wch:18},
-                {wch:35}
-            ];
-
-            XLSX.utils.book_append_sheet(
-                workbook,
-                sheet,
-                cleanSheetName(group.title,usedNames)
-            );
-        });
-
-        if(!groups.length) {
-
-            const sheet = XLSX.utils.aoa_to_sheet([
-                ["No groups available"]
-            ]);
-
-            XLSX.utils.book_append_sheet(
-                workbook,
-                sheet,
-                "Report"
-            );
-        }
-
-        const label = level.charAt(0).toUpperCase()+level.slice(1);
-
-        XLSX.writeFile(
-            workbook,
-            "COG_Membership_By_"+label+".xlsx"
-        );
-
-    } catch(error) {
-
-        alert("Excel report failed: "+error.message);
-    }
-}
-
-// ========================================
-// GROUPED CSV EXPORT
-// ========================================
-
-function exportGroupedCSV(level) {
-
-    if(!checkExcelAdminAccess()) return;
-
-    const groups = getOrganizedGroups(level);
-
-    const rows = [];
-
-    rows.push(escapeCSV("COG GLOBAL COMMUNITY MISSION INC."));
-
-    rows.push(
-        escapeCSV("MEMBERSHIP RECORDS BY "+level.toUpperCase())
-    );
-
-    groups.forEach(group => {
-
-        rows.push("");
-
-        rows.push(escapeCSV(group.title));
-
-        rows.push(
-            escapeCSV("Total Members: "+group.members.length)
-        );
-
-        rows.push(
-            membershipHeaders.map(escapeCSV).join(",")
-        );
-
-        group.members.forEach(member => {
-
-            rows.push(
-                membershipHeaders.map(h =>
-                    escapeCSV(member[h])
-                ).join(",")
-            );
-        });
-    });
-
-    const label = level.charAt(0).toUpperCase()+level.slice(1);
-
-    downloadCSVContent(
-        rows.join("\r\n"),
-        "COG_Membership_By_"+label+".csv"
-    );
-}
-
-// ========================================
-// HTML ESCAPING FOR PRINT
-// ========================================
-
-function escapeReportHTML(value) {
-
-    return String(value ?? "").replace(/[&<>"']/g,c => ({
-        "&":"&amp;",
-        "<":"&lt;",
-        ">":"&gt;",
-        '"':"&quot;",
-        "'":"&#39;"
-    })[c]);
-}
-
-// ========================================
-// PRINT GROUPED RECORDS
-// ========================================
-
-function printGroupedRecords(level) {
-
-    if(!checkExcelAdminAccess()) return;
-
-    const groups = getOrganizedGroups(level);
-
-    const printWindow = window.open(
-        "",
-        "_blank",
-        "width=1200,height=800"
-    );
-
-    if(!printWindow) {
-
-        alert("Please allow pop-ups to print the membership reports.");
-
+    if (members.length === 0) {
+        alert("No membership records available to print.");
         return;
     }
 
-    let reportHTML = "";
+    const region = document.getElementById("exportRegion").value;
+    const district = document.getElementById("exportDistrict").value;
+    const church = document.getElementById("exportChurch").value;
+    const category = selectedExportCategory;
 
-    groups.forEach(group => {
+    const churchMembers = getMembers().filter(member =>
+        member.region === region &&
+        member.district === district &&
+        member.church === church
+    );
 
-        const pastorText = group.members.length
-            ? (group.members[0].pastor || "Not yet assigned")
-            : (
-                getPastors()[
-                    group.region+"|"+
-                    (group.district || "")+"|"+
-                    (group.church || "")
-                ] || "Not yet assigned"
-            );
+    const pastor =
+        getPastors()[getChurchKey(region, district, church)] ||
+        churchMembers.find(member => member.pastor)?.pastor ||
+        "Not yet assigned";
 
-        reportHTML += `
-        <section class="report-section">
+    const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
 
-        <h2>${escapeReportHTML(group.title)}</h2>
+    const rows = members.map((member, index) => {
+        const fullName = [
+            member.firstName,
+            member.middleName,
+            member.lastName
+        ].filter(Boolean).join(" ");
 
-        <p><strong>Region:</strong> ${escapeReportHTML(group.region || "-")}</p>
-
-        <p><strong>District:</strong> ${escapeReportHTML(group.district || "All Districts")}</p>
-
-        <p><strong>Church:</strong> ${escapeReportHTML(group.church || "All Churches")}</p>
-
-        <p><strong>Pastor:</strong> ${escapeReportHTML(pastorText)}</p>
-
-        <p><strong>Total Members:</strong> ${group.members.length}</p>
-
-        <table>
-        <thead>
-        <tr>
-            <th>No.</th>
-            <th>Full Name</th>
-            <th>Category</th>
-            <th>Age</th>
-            <th>Birthday</th>
-            <th>Contact</th>
-            <th>Home Address</th>
-        </tr>
-        </thead>
-
-        <tbody>
-
-        ${group.members.map((m,i) => {
-
-            const name = [
-                m.firstName,
-                m.middleName,
-                m.lastName
-            ].filter(Boolean).join(" ");
-
-            return `
+        return `
             <tr>
-                <td>${i+1}</td>
-                <td>${escapeReportHTML(name)}</td>
-                <td>${escapeReportHTML(m.category)}</td>
-                <td>${escapeReportHTML(m.age)}</td>
-                <td>${escapeReportHTML(m.birthday)}</td>
-                <td>${escapeReportHTML(m.contact)}</td>
-                <td>${escapeReportHTML(m.address)}</td>
+                <td>${index + 1}</td>
+                <td>${escapeHTML(fullName)}</td>
+                <td>${escapeHTML(member.age)}</td>
+                <td>${escapeHTML(birthdayForDisplay(member.birthday))}</td>
+                <td>${escapeHTML(member.contact)}</td>
+                <td>${escapeHTML(member.address)}</td>
             </tr>
-            `;
-
-        }).join("")}
-
-        ${group.members.length === 0
-            ? '<tr><td colspan="7">No membership records available.</td></tr>'
-            : ""}
-
-        </tbody>
-        </table>
-
-        </section>
         `;
-    });
+    }).join("");
 
-    const label = level.toUpperCase();
+    const printWindow = window.open("", "_blank");
 
-    printWindow.document.open();
+    if (!printWindow) {
+        alert("Please allow pop-ups in your browser to print records.");
+        return;
+    }
 
     printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <title>COG Membership Records</title>
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    padding: 25px;
+                    color: #222;
+                }
 
-    <meta charset="UTF-8">
+                h2, p {
+                    text-align: center;
+                }
 
-    <title>COG Membership Records - ${label}</title>
+                table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    margin-top: 20px;
+                }
 
-    <style>
+                th, td {
+                    border: 1px solid #555;
+                    padding: 8px;
+                    text-align: left;
+                    font-size: 12px;
+                }
 
-    * {
-        box-sizing: border-box;
-    }
+                th {
+                    background: #173b63;
+                    color: white;
+                }
 
-    body {
-        font-family: Arial, sans-serif;
-        color: #222;
-        padding: 20px;
-    }
+                @media print {
+                    body { padding: 0; }
+                    th {
+                        background: #173b63 !important;
+                        color: white !important;
+                        print-color-adjust: exact;
+                    }
+                }
+            </style>
+        </head>
+        <body>
+            <h2>COG GLOBAL COMMUNITY MISSION INC.</h2>
+            <h2>CHURCH MEMBERSHIP RECORDS</h2>
+            <p>${escapeHTML(region)} / ${escapeHTML(district)} / ${escapeHTML(church)}</p>
+            <p>Pastor: ${escapeHTML(pastor)}</p>
+            <p>Category: ${escapeHTML(category)}</p>
+            <p>Total Members: ${members.length}</p>
 
-    h1 {
-        text-align: center;
-        color: #173b63;
-        font-size: 22px;
-        margin-bottom: 5px;
-    }
+            <table>
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>Full Name</th>
+                        <th>Age</th>
+                        <th>Birthday</th>
+                        <th>Contact Number</th>
+                        <th>Home Address</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
 
-    .subtitle {
-        text-align: center;
-        margin-bottom: 30px;
-    }
-
-    h2 {
-        color: #173b63;
-        border-bottom: 2px solid #173b63;
-        padding-bottom: 8px;
-        font-size: 17px;
-    }
-
-    p {
-        font-size: 12px;
-        margin: 6px 0;
-    }
-
-    .report-section {
-        margin-bottom: 35px;
-    }
-
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 10px;
-        margin-top: 15px;
-    }
-
-    th,td {
-        border: 1px solid #777;
-        padding: 7px;
-        text-align: left;
-        overflow-wrap: anywhere;
-    }
-
-    th {
-        background: #e8f0f8;
-        color: #173b63;
-    }
-
-    tr {
-        page-break-inside: avoid;
-    }
-
-    @page {
-        size: landscape;
-        margin: 12mm;
-    }
-
-    @media print {
-
-        body {
-            padding: 0;
-        }
-
-        .report-section {
-            page-break-after: always;
-        }
-
-        .report-section:last-child {
-            page-break-after: auto;
-        }
-    }
-
-    </style>
-
-    </head>
-
-    <body>
-
-    <h1>COG GLOBAL COMMUNITY MISSION INC.</h1>
-
-    <p class="subtitle">MEMBERSHIP RECORDS BY ${label}</p>
-
-    ${reportHTML}
-
-    <script>
-    window.onload = function() {
-        window.print();
-    };
-    <\/script>
-
-    </body>
-    </html>
+            <script>
+                window.onload = function() {
+                    window.print();
+                };
+            <\/script>
+        </body>
+        </html>
     `);
 
     printWindow.document.close();
 }
 
-// ========================================
-// NORMALIZE IMPORTED MEMBER
-// ========================================
+/* ==================================================
+   EDIT MEMBER
+================================================== */
 
-function normalizeImportedMember(row,existingMember) {
-
-    const id = row.id !== undefined && row.id !== ""
-        ? String(row.id).trim()
-        : "";
-
-    const region = String(row.region || "").trim();
-
-    const district = String(row.district || "").trim();
-
-    const church = String(row.church || "").trim();
-
-    const category = String(row.category || "").trim();
-
-    if(!region || !district || !church || !category) {
-
-        throw new Error(
-            "A member record is missing its region, district, church, or category."
-        );
+function editMember(id) {
+    if (currentRole !== "admin") {
+        alert("Only the administrator can edit member records.");
+        return;
     }
 
-    if(!(churchData[region]?.[district] || []).includes(church)) {
+    const member = getMembers().find(item => String(item.id) === String(id));
 
-        throw new Error(
-            "Invalid church selection: "+church+
-            " ("+region+" / "+district+")."
-        );
-    }
+    if (!member) return;
 
-    if(!["Children","Youth","Women","Men"].includes(category)) {
+    editingId = member.id;
 
-        throw new Error("Invalid membership category: "+category);
-    }
+    showPage("registerPage");
 
-    return {
+    document.getElementById("regRegion").value = member.region;
 
-        id:existingMember
-            ? existingMember.id
-            : (id || Date.now()+Math.floor(Math.random()*100000)),
+    loadDistricts(member.region, "regDistrict", "regChurch");
 
-        region,
-        district,
-        church,
-        category,
+    document.getElementById("regDistrict").value = member.district;
 
-        lastName:String(row.lastName || "").trim(),
-        firstName:String(row.firstName || "").trim(),
-        middleName:String(row.middleName || "").trim(),
+    loadChurches(member.region, member.district, "regChurch");
 
-        age:String(row.age || "").trim(),
-        birthday:String(row.birthday || "").trim(),
+    document.getElementById("regChurch").value = member.church;
 
-        contact:String(row.contact || "").trim(),
-        address:String(row.address || "").trim()
-    };
+    document.getElementById("category").value = member.category;
+
+    document.getElementById("lastName").value = member.lastName;
+    document.getElementById("firstName").value = member.firstName;
+    document.getElementById("middleName").value = member.middleName;
+
+    document.getElementById("age").value = member.age;
+    document.getElementById("birthday").value = birthdayForDisplay(member.birthday);
+
+    document.getElementById("contact").value = member.contact;
+    document.getElementById("address").value = member.address;
+
+    updateRegistrationPastor();
+
+    /* RESTORE THE PASTOR SAVED WITH THIS MEMBER */
+    document.getElementById("regPastor").value =
+        member.pastor ||
+        getPastors()[getChurchKey(member.region, member.district, member.church)] ||
+        "";
+
+    document.getElementById("submitButton").textContent = "Save Member";
+
+    showMessage(
+        "message",
+        "Editing member information. Save your changes when finished.",
+        "#087443"
+    );
 }
 
-// ========================================
-// IMPORT EXCEL / CSV
-// ========================================
+/* ==================================================
+   DELETE MEMBER
+================================================== */
 
-async function importMembershipFile() {
+async function deleteMember(id) {
+    if (currentRole !== "admin") {
+        alert("Only the administrator can delete member records.");
+        return;
+    }
 
-    if(!checkExcelAdminAccess()) return;
-
-    const fileInput = document.getElementById("membershipImportFile");
-
-    const message = document.getElementById("importMessage");
-
-    const file = fileInput.files[0];
-
-    message.style.display = "block";
-
-    message.style.color = "#c62828";
-
-    if(!file) {
-
-        message.textContent =
-            "Please select an Excel or CSV file first.";
-
+    if (!confirm("Are you sure you want to delete this member?")) {
         return;
     }
 
     try {
+        const { error } = await supabaseClient
+            .from("members")
+            .delete()
+            .eq("id", id);
 
-        if(typeof XLSX === "undefined") {
+        if (error) throw error;
 
-            throw new Error(
-                "Excel library is unavailable. Check your internet connection."
-            );
-        }
-
-        const extension = file.name.split(".").pop().toLowerCase();
-
-        if(!["xlsx","xls","csv"].includes(extension)) {
-
-            throw new Error(
-                "Please select a valid Excel or CSV file."
-            );
-        }
-
-        const buffer = await file.arrayBuffer();
-
-        const workbook = XLSX.read(buffer,{
-            type:"array",
-            cellDates:false
-        });
-
-        const sheet =
-            workbook.Sheets["Members"] ||
-            workbook.Sheets[workbook.SheetNames[0]];
-
-        if(!sheet) {
-
-            throw new Error("No membership worksheet was found.");
-        }
-
-        const rows = XLSX.utils.sheet_to_json(sheet,{
-            defval:"",
-            raw:false
-        });
-
-        if(!rows.length) {
-
-            throw new Error(
-                "The selected file contains no member records."
-            );
-        }
-
-        const existingMembers = getMembers();
-
-        const updatedMembers = [...existingMembers];
-
-        const importedIds = new Set();
-
-        const pastors = getPastors();
-
-        let added = 0;
-
-        let updated = 0;
-
-        const prepared = rows.map(row => {
-
-            const id = row.id !== undefined && row.id !== ""
-                ? String(row.id).trim()
-                : "";
-
-            if(id && importedIds.has(id)) {
-
-                throw new Error("Duplicate member ID found: "+id);
-            }
-
-            if(id) importedIds.add(id);
-
-            const existing = id
-                ? existingMembers.find(m => String(m.id) === id)
-                : null;
-
-            return {
-
-                member:normalizeImportedMember(row,existing),
-
-                pastor:String(row.pastor || "").trim(),
-
-                existing
-            };
-        });
-
-        prepared.forEach(item => {
-
-            const member = item.member;
-
-            if(item.existing) {
-
-                const index = updatedMembers.findIndex(
-                    m => m.id === item.existing.id
-                );
-
-                updatedMembers[index] = member;
-
-                updated++;
-
-            } else {
-
-                updatedMembers.push(member);
-
-                added++;
-            }
-
-            const key =
-                member.region+"|"+
-                member.district+"|"+
-                member.church;
-
-            if(item.pastor) {
-                pastors[key] = item.pastor;
-            }
-        });
-
-        if(!confirm(
-            "Import summary:\n\n"+
-            "New members: "+added+"\n"+
-            "Updated members: "+updated+
-            "\n\nContinue and save these changes?"
-        )) return;
-
-        // Import safely into Supabase without deleting records that are not in this file.
-        // Existing cloud rows are updated by their UUID; new rows are inserted.
-        for (const item of prepared) {
-            const row = memberToRow(item.member, currentAuthUserId);
-            const existingId = item.existing ? String(item.existing.id || "") : "";
-            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existingId);
-
-            if (isUuid) {
-                // Keep the original creator attribution when updating an existing record.
-                delete row.created_by;
-                const { error: updateError } = await supabaseClient
-                    .from("members")
-                    .update(row)
-                    .eq("id", existingId);
-                if (updateError) throw updateError;
-            } else {
-                const { error: insertError } = await supabaseClient
-                    .from("members")
-                    .insert(row);
-                if (insertError) throw insertError;
-            }
-        }
-
-        // Pastor changes are upserted independently and do not remove other churches.
-        for (const [pastorKey, pastorName] of Object.entries(pastors)) {
-            const [pastorRegion, pastorDistrict, pastorChurch] = pastorKey.split("|");
-            if (pastorRegion && pastorDistrict && pastorChurch) {
-                await saveCloudPastor(pastorRegion, pastorDistrict, pastorChurch, pastorName);
-            }
-        }
-
-        await loadCloudData();
-
-        fileInput.value = "";
-
-        message.style.color = "#087443";
-
-        message.textContent =
-            "Import successful! "+
-            added+" new members added and "+
-            updated+" existing members updated.";
-
-        previewLatestRecords();
+        await loadMembers();
 
         displaySelectedChurch();
+        displayPrintCsvRecords();
 
-    } catch(error) {
-
-        message.style.color = "#c62828";
-
-        message.textContent =
-            "Import failed: "+error.message;
+    } catch (error) {
+        console.error(error);
+        alert("Unable to delete member.\n\n" + error.message);
     }
 }
 
-// ========================================
-// INITIALIZE DROPDOWNS
-// ========================================
+/* ==================================================
+   ADMIN: MANAGE MEMBER ACCOUNTS
+================================================== */
 
-populateDropdown("regDistrict",[],"Select District");
+async function displayMemberAccounts() {
+    if (currentRole !== "admin") return;
 
-populateDropdown("regChurch",[],"Select Church");
+    const display = document.getElementById("accountManagementDisplay");
+    const term = document.getElementById("accountSearch").value.trim().toLowerCase();
 
-populateDropdown("recDistrict",[],"Select District");
+    display.replaceChildren();
 
-populateDropdown("recChurch",[],"Select Church");
+    const loading = document.createElement("p");
+    loading.className = "empty-message";
+    loading.textContent = "Loading member accounts...";
+    display.appendChild(loading);
 
-updateRegistrationPastor();
-
-// ========================================
-// RESTORE SESSION
-// ========================================
-
-(async function restoreSessionAndPage() {
     try {
-        const { data: { session }, error } = await supabaseClient.auth.getSession();
-        if (error) throw error;
-        if (!session) { currentRole = null; currentAuthUserId = null; showPage("loginPage", { replaceHistory: true }); return; }
-        currentAuthUserId = session.user.id;
-        const { data: profile, error: profileError } = await supabaseClient.from("profiles").select("user_id,full_name,username,role").eq("user_id", session.user.id).single();
-        if (profileError) throw profileError;
-        currentProfile = profile; currentRole = profile.role;
-        if (!['admin','member'].includes(currentRole)) throw new Error("Your account role is not valid.");
-        currentMemberAccountId = currentRole === "member" ? session.user.id : null;
-        recordsUnlocked = currentRole === "admin";
-        const legacyMembers = getMembers();
-        const legacyPastors = getPastors();
-        await loadCloudData();
-        if (currentRole === "admin") await migrateLegacyLocalDataIfCloudEmpty(legacyMembers, legacyPastors);
-        applyRolePermissions();
-        const savedPage = sessionStorage.getItem(CURRENT_PAGE_KEY);
-        const allowedAdmin = ["homePage","registerPage","recordsPage","manageAccountsPage","excelCsvPage"];
-        const target = currentRole === "admin" ? (allowedAdmin.includes(savedPage) ? savedPage : "homePage") : "registerPage";
-        showPage(target, { replaceHistory: true });
+        const result = await callAccountFunction("list");
+
+        accountsCache = result.users || [];
+
+        const accounts = accountsCache.filter(account =>
+            String(account.fullName || "").toLowerCase().includes(term) ||
+            String(account.username || "").toLowerCase().includes(term)
+        );
+
+        display.replaceChildren();
+
+        if (accounts.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "empty-message";
+            empty.textContent = "No member accounts found.";
+            display.appendChild(empty);
+            return;
+        }
+
+        const table = document.createElement("table");
+        table.className = "account-management-table";
+
+        const thead = document.createElement("thead");
+        const header = document.createElement("tr");
+
+        ["No.", "Full Name", "Username", "Password", "Actions"]
+            .forEach(label => {
+                const th = document.createElement("th");
+                th.textContent = label;
+                header.appendChild(th);
+            });
+
+        thead.appendChild(header);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+
+        accounts.forEach((account, index) => {
+            const row = document.createElement("tr");
+
+            [
+                index + 1,
+                account.fullName,
+                account.username,
+                "Not displayed"
+            ].forEach(value => {
+                const td = document.createElement("td");
+                td.textContent = value ?? "-";
+                row.appendChild(td);
+            });
+
+            const actions = document.createElement("td");
+            actions.className = "account-actions";
+
+            const reset = document.createElement("button");
+            reset.type = "button";
+            reset.className = "edit-button";
+            reset.textContent = "Reset Password";
+            reset.addEventListener("click", () =>
+                resetMemberPassword(account.id, account.username)
+            );
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "delete-button";
+            remove.textContent = "Delete";
+            remove.addEventListener("click", () =>
+                deleteMemberAccount(account.id, account.username)
+            );
+
+            actions.append(reset, remove);
+            row.appendChild(actions);
+            tbody.appendChild(row);
+        });
+
+        table.appendChild(tbody);
+        display.appendChild(table);
+
     } catch (error) {
-        console.error("Session restore failed:", error);
-        await supabaseClient.auth.signOut();
-        currentRole = null; currentAuthUserId = null; currentProfile = null; cloudReady = false;
+        console.error("Account list error:", error);
+
+        display.replaceChildren();
+
+        const message = document.createElement("p");
+        message.className = "empty-message";
+        message.textContent = "Unable to load accounts: " + error.message;
+
+        display.appendChild(message);
+    }
+}
+
+/* RESET MEMBER PASSWORD */
+async function resetMemberPassword(userId, username) {
+    if (currentRole !== "admin") return;
+
+    const password = prompt(
+        `Enter the new password for ${username} (at least 6 characters):`
+    );
+
+    if (password === null) return;
+
+    if (password.length < 6) {
+        alert("Password must be at least 6 characters long.");
+        return;
+    }
+
+    try {
+        await callAccountFunction("reset-password", {
+            userId,
+            password
+        });
+
+        alert("Member password reset successfully.");
+
+    } catch (error) {
+        console.error(error);
+        alert("Unable to reset password.\n\n" + error.message);
+    }
+}
+
+/* DELETE MEMBER ACCOUNT */
+async function deleteMemberAccount(userId, username) {
+    if (currentRole !== "admin") return;
+
+    if (!confirm(`Are you sure you want to delete the account "${username}"?`)) {
+        return;
+    }
+
+    try {
+        await callAccountFunction("delete", { userId });
+
+        alert("Member account deleted successfully.");
+
+        await displayMemberAccounts();
+
+    } catch (error) {
+        console.error(error);
+        alert("Unable to delete account.\n\n" + error.message);
+    }
+}
+
+/* ACCOUNT SEARCH */
+document.getElementById("accountSearch")
+    .addEventListener("input", displayMemberAccounts);
+
+/* ==================================================
+   INITIALIZE DROPDOWNS
+================================================== */
+
+populateDropdown("regDistrict", [], "Select District");
+populateDropdown("regChurch", [], "Select Church");
+
+populateDropdown("recDistrict", [], "Select District");
+populateDropdown("recChurch", [], "Select Church");
+
+populateDropdown("exportDistrict", [], "Select District");
+populateDropdown("exportChurch", [], "Select Church");
+
+/* ==================================================
+   SESSION RESTORE
+================================================== */
+
+async function restoreSession() {
+    history.replaceState(
+        { pageId: "loginPage" },
+        "",
+        location.href
+    );
+
+    try {
+        const { data, error } = await supabaseClient.auth.getSession();
+
+        if (error) throw error;
+
+        const session = data.session;
+
+        if (!session) {
+            currentRole = null;
+            currentUser = null;
+            currentProfile = null;
+
+            setRoleButtons();
+            showPage("loginPage", { replaceHistory: true });
+            return;
+        }
+
+        await loadCurrentProfile(session.user);
+
+        await refreshDatabase();
+
+        setRoleButtons();
+
+        recordsUnlocked = currentRole === "admin";
+
+        const savedPage = localStorage.getItem(LAST_PAGE_KEY);
+
+        if (currentRole === "admin") {
+            const adminPages = [
+                "homePage",
+                "registerPage",
+                "recordsPage",
+                "printCsvPage",
+                "manageAccountsPage"
+            ];
+
+            const pageToRestore = adminPages.includes(savedPage)
+                ? savedPage
+                : "homePage";
+
+            showPage(pageToRestore, { replaceHistory: true });
+
+        } else {
+            showPage("registerPage", { replaceHistory: true });
+        }
+
+    } catch (error) {
+        console.error("Session restore error:", error);
+
+        currentRole = null;
+        currentUser = null;
+        currentProfile = null;
+
+        setRoleButtons();
+
+        alert(
+            "Unable to restore your login session.\n\n" +
+            error.message
+        );
+
         showPage("loginPage", { replaceHistory: true });
     }
-})();
+}
+
+/* ==================================================
+   AUTH STATE CHANGES
+================================================== */
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+        currentRole = null;
+        currentUser = null;
+        currentProfile = null;
+        recordsUnlocked = false;
+
+        setRoleButtons();
+        showPage("loginPage", { replaceHistory: true });
+    }
+});
+
+/* ==================================================
+   START APPLICATION
+================================================== */
+
+restoreSession();

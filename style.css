@@ -63,15 +63,14 @@ header p {
     display: block;
 }
 
-/* MENU */
-
+/* MAIN MENU */
 .menu-container {
     max-width: 650px;
     margin: 70px auto;
     background: white;
     padding: 40px;
     border-radius: 12px;
-    box-shadow: 0 3px 15px rgba(0,0,0,.08);
+    box-shadow: 0 3px 15px rgba(0,0,0,0.08);
     text-align: center;
 }
 
@@ -90,7 +89,7 @@ header p {
     width: 100%;
     padding: 18px;
     margin-top: 15px;
-    border: 0;
+    border: none;
     border-radius: 8px;
     background: #087443;
     color: white;
@@ -111,32 +110,7 @@ header p {
     background: #24598d;
 }
 
-.home-bottom-buttons {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-top: 35px;
-}
-
-.home-bottom-buttons button {
-    width: auto;
-    padding: 9px 15px;
-    font-size: 12px;
-    border-radius: 6px;
-    margin: 0;
-}
-
-#excelCsvButton {
-    background: #087443;
-}
-
-.home-bottom-buttons .logout-button {
-    background: #9b2525;
-}
-
 /* NAVIGATION */
-
 .navigation-buttons {
     display: flex;
     align-items: center;
@@ -148,7 +122,7 @@ header p {
 .back-button,
 .view-button {
     color: white;
-    border: 0;
+    border: none;
     padding: 12px 18px;
     border-radius: 6px;
     cursor: pointer;
@@ -172,28 +146,12 @@ header p {
     background: #065b34;
 }
 
-.logout-button {
-    background: #9b2525;
-    color: white;
-    border: 0;
-    padding: 12px 18px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 15px;
-    font-weight: bold;
-}
-
-.logout-button:hover {
-    background: #7e1d1d;
-}
-
 /* PANELS */
-
 .panel {
     background: white;
     padding: 25px;
     border-radius: 10px;
-    box-shadow: 0 3px 12px rgba(0,0,0,.06);
+    box-shadow: 0 3px 12px rgba(0,0,0,0.06);
     margin-bottom: 20px;
 }
 
@@ -209,9 +167,10 @@ header p {
     font-size: 14px;
 }
 
+/* DROPDOWNS */
 .selection-grid {
     display: grid;
-    grid-template-columns: repeat(3,1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 16px;
     background: #f3f7fb;
     padding: 20px;
@@ -246,6 +205,12 @@ select {
     color: #222;
     scroll-margin-top: 100px;
     user-select: none;
+    -webkit-user-select: none;
+}
+
+select option {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 select:disabled {
@@ -254,27 +219,32 @@ select:disabled {
     cursor: not-allowed;
 }
 
+select option:disabled {
+    color: #999;
+}
+
 select:focus {
     outline: 2px solid #24598d;
     border-color: #24598d;
 }
 
+/* REGISTRATION FORM */
 .form-grid {
     display: grid;
-    grid-template-columns: repeat(2,1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 16px;
     margin-top: 20px;
 }
 
 .form-field.full {
-    grid-column: 1/-1;
+    grid-column: 1 / -1;
 }
 
 .primary-button {
     width: 100%;
     background: #087443;
     color: white;
-    border: 0;
+    border: none;
     padding: 14px;
     border-radius: 7px;
     font-size: 15px;
@@ -298,7 +268,6 @@ select:focus {
 }
 
 /* RECORDS */
-
 .records-selection {
     background: #f3f7fb;
     padding: 20px;
@@ -373,10 +342,9 @@ select:focus {
 }
 
 .edit-button,
-.delete-button,
-.reset-button {
+.delete-button {
     color: white;
-    border: 0;
+    border: none;
     border-radius: 5px;
     padding: 7px 10px;
     margin: 2px;
@@ -391,10 +359,7 @@ select:focus {
     background: #c62828;
 }
 
-.reset-button {
-    background: #087443;
-}
-
+/* CATEGORY BUTTONS */
 .category-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -421,6 +386,7 @@ select:focus {
     border-color: #173b63;
 }
 
+/* MEMBER SEARCH */
 .member-search {
     display: none;
     margin: 18px 0;
@@ -434,6 +400,7 @@ select:focus {
     max-width: 520px;
 }
 
+/* TOTAL MEMBERS */
 .church-total-footer {
     display: flex;
     justify-content: flex-end;
@@ -458,260 +425,8 @@ select:focus {
     scroll-margin-top: 25px;
 }
 
-/* PASSWORD */
-
-.password-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,.5);
-    z-index: 9999;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-}
-
-.password-overlay.show {
-    display: flex;
-}
-
-.password-modal {
-    width: 100%;
-    max-width: 390px;
-    background: white;
-    padding: 28px;
-    border-radius: 12px;
-    box-shadow: 0 8px 30px rgba(0,0,0,.18);
-    text-align: center;
-}
-
-.password-modal h2 {
-    color: #173b63;
-    margin: 0 0 8px;
-    font-size: 21px;
-}
-
-.password-modal p {
-    color: #667085;
-    font-size: 14px;
-    margin: 0 0 18px;
-}
-
-.password-input-container,
-.password-field {
-    position: relative;
-    width: 100%;
-}
-
-.password-input-container {
-    margin-top: 12px;
-}
-
-.password-input-container input {
-    padding: 12px 44px 12px 12px;
-}
-
-.password-field input {
-    padding-right: 46px;
-}
-
-.password-toggle {
-    position: absolute;
-    right: 9px;
-    top: 50%;
-    transform: translateY(-50%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 4px;
-    border: 0;
-    background: transparent;
-    color: #667085;
-    cursor: pointer;
-}
-
-.password-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 18px;
-}
-
-.password-actions button {
-    flex: 1;
-    padding: 11px;
-    border: 0;
-    border-radius: 6px;
-    font-size: 14px;
-    font-weight: bold;
-    cursor: pointer;
-}
-
-.password-unlock {
-    background: #087443;
-    color: white;
-}
-
-.password-cancel {
-    background: #e9eef3;
-    color: #173b63;
-}
-
-.password-error {
-    display: none;
-    color: #c62828;
-    font-size: 13px;
-    margin-top: 10px;
-    text-align: left;
-}
-
-/* LOGIN */
-
-.login-container {
-    max-width: 430px;
-    margin: 65px auto;
-    background: white;
-    padding: 32px;
-    border-radius: 12px;
-    box-shadow: 0 3px 15px rgba(0,0,0,.08);
-}
-
-.login-container h2 {
-    text-align: center;
-    color: #173b63;
-    margin-top: 0;
-}
-
-.login-container p {
-    text-align: center;
-    color: #667085;
-    font-size: 14px;
-}
-
-.login-container .form-field {
-    margin-top: 18px;
-}
-
-.login-error {
-    display: none;
-    color: #c62828;
-    font-size: 13px;
-    margin-top: 12px;
-}
-
-.account-link {
-    display: block;
-    margin-top: 18px;
-    text-align: center;
-    color: #087443;
-    font-size: 14px;
-    font-weight: bold;
-    text-decoration: none;
-    cursor: pointer;
-}
-
-.account-link:hover {
-    text-decoration: underline;
-}
-
-/* ACCOUNT MANAGEMENT */
-
-.account-management-panel {
-    background: white;
-    padding: 25px;
-    border-radius: 10px;
-    box-shadow: 0 3px 12px rgba(0,0,0,.06);
-}
-
-.account-management-table {
-    width: 100%;
-    min-width: 720px;
-    border-collapse: collapse;
-    font-size: 14px;
-    margin-top: 18px;
-}
-
-.account-management-table th,
-.account-management-table td {
-    border: 1px solid #d6e0ec;
-    padding: 11px;
-    text-align: left;
-}
-
-.account-management-table th {
-    background: #f2f5f9;
-    color: #173b63;
-}
-
-.account-management-table tr:nth-child(even) {
-    background: #f9fbfd;
-}
-
-.account-search {
-    margin: 18px 0;
-    max-width: 520px;
-}
-
-.account-actions {
-    white-space: nowrap;
-}
-
-/* EXCEL */
-
-.excel-card {
-    background: #f8fafc;
-    border: 1px solid #d6e0ec;
-    border-radius: 9px;
-    padding: 20px;
-    margin: 18px 0;
-}
-
-.excel-card h3 {
-    color: #173b63;
-    margin-top: 0;
-}
-
-.excel-card .view-button {
-    margin: 5px 5px 5px 0;
-}
-
-.excel-card .primary-button {
-    margin-top: 15px;
-}
-
-#excelPreview {
-    max-height: 500px;
-    overflow: auto;
-}
-
-#excelPreview table {
-    min-width: 1200px;
-}
-
-.excel-note {
-    background: #e8f0f8;
-    color: #173b63;
-    border-radius: 7px;
-    padding: 12px;
-    font-size: 13px;
-    line-height: 1.6;
-}
-
-.report-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-}
-
-.report-buttons button {
-    margin: 0;
-}
-
 /* RESPONSIVE */
-
-@media(max-width:750px) {
+@media(max-width: 750px) {
     .selection-grid,
     .form-grid {
         grid-template-columns: 1fr;
@@ -722,7 +437,7 @@ select:focus {
     }
 }
 
-@media(max-width:600px) {
+@media(max-width: 600px) {
     body {
         padding: 10px;
     }
@@ -759,13 +474,296 @@ select:focus {
         font-size: 13px;
         padding: 11px 12px;
     }
+}
 
-    .home-bottom-buttons {
-        margin-top: 28px;
+/* PASSWORD MODAL */
+.password-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.50);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.password-overlay.show {
+    display: flex;
+}
+
+.password-modal {
+    width: 100%;
+    max-width: 390px;
+    background: #fff;
+    padding: 28px;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.18);
+    text-align: center;
+}
+
+.password-modal h2 {
+    color: #173b63;
+    margin: 0 0 8px;
+    font-size: 21px;
+}
+
+.password-modal p {
+    color: #667085;
+    font-size: 14px;
+    margin: 0 0 18px;
+}
+
+.password-input-container {
+    position: relative;
+    width: 100%;
+    margin-top: 12px;
+}
+
+.password-input-container input {
+    width: 100%;
+    padding: 12px 44px 12px 12px;
+    border: 1px solid #ccd5df;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+    border: none;
+    background: transparent;
+    color: #667085;
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    color: #173b63;
+}
+
+.password-field {
+    position: relative;
+    width: 100%;
+}
+
+.password-field input {
+    width: 100%;
+    padding-right: 46px;
+}
+
+.password-field .password-toggle {
+    right: 9px;
+}
+
+.password-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.password-actions button {
+    flex: 1;
+    padding: 11px;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.password-unlock {
+    background: #087443;
+    color: white;
+}
+
+.password-unlock:hover {
+    background: #065b34;
+}
+
+.password-cancel {
+    background: #e9eef3;
+    color: #173b63;
+}
+
+.password-error {
+    display: none;
+    color: #c62828;
+    font-size: 13px;
+    margin-top: 10px;
+    text-align: left;
+}
+
+/* LOGIN */
+.login-container {
+    max-width: 430px;
+    margin: 65px auto;
+    background: white;
+    padding: 32px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,0.08);
+}
+
+.login-container h2 {
+    text-align: center;
+    color: #173b63;
+    margin-top: 0;
+}
+
+.login-container p {
+    text-align: center;
+    color: #667085;
+    font-size: 14px;
+}
+
+.login-container .form-field {
+    margin-top: 18px;
+}
+
+.login-error {
+    display: none;
+    color: #c62828;
+    font-size: 13px;
+    margin-top: 12px;
+}
+
+.logout-button {
+    background: #9b2525;
+    color: white;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.logout-button:hover {
+    background: #7e1d1d;
+}
+
+/* SMALL HOME PAGE FOOTER BUTTONS */
+.home-footer-buttons {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.home-footer-buttons .home-small-button {
+    width: auto;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+/* ACCOUNT MANAGEMENT */
+.account-link {
+    display: block;
+    margin-top: 18px;
+    text-align: center;
+    color: #087443;
+    font-size: 14px;
+    font-weight: bold;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.account-link:hover {
+    text-decoration: underline;
+}
+
+.account-management-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+}
+
+.account-management-table {
+    width: 100%;
+    min-width: 600px;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin-top: 18px;
+}
+
+.account-management-table th,
+.account-management-table td {
+    border: 1px solid #d6e0ec;
+    padding: 11px;
+    text-align: left;
+}
+
+.account-management-table th {
+    background: #f2f5f9;
+    color: #173b63;
+}
+
+.account-management-table tr:nth-child(even) {
+    background: #f9fbfd;
+}
+
+.account-search {
+    margin: 18px 0;
+    max-width: 520px;
+}
+
+.account-actions {
+    white-space: nowrap;
+}
+
+/* =========================================
+   PRINT RECORDS / CSV BUTTON ARRANGEMENT
+========================================= */
+
+#printCsvPage div:has(> button[onclick*="printSelectedRecords"]):has(> button[onclick*="downloadSelectedRecordsExcel"]):has(> button[onclick*="exportSelectedRecordsCSV"]) {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 12px;
+    width: 100%;
+    margin-top: 25px;
+}
+
+#printCsvPage div:has(> button[onclick*="printSelectedRecords"]):has(> button[onclick*="downloadSelectedRecordsExcel"]):has(> button[onclick*="exportSelectedRecordsCSV"]) > button {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    min-height: 50px;
+    margin: 0;
+    padding: 14px 8px;
+    border: none;
+    border-radius: 8px;
+    background: #6f91ae !important;
+    color: white;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#printCsvPage div:has(> button[onclick*="printSelectedRecords"]):has(> button[onclick*="downloadSelectedRecordsExcel"]):has(> button[onclick*="exportSelectedRecordsCSV"]) > button:hover {
+    background: #5d809e !important;
+}
+
+/* MOBILE VIEW */
+@media (max-width: 600px) {
+    #printCsvPage div:has(> button[onclick*="printSelectedRecords"]):has(> button[onclick*="downloadSelectedRecordsExcel"]):has(> button[onclick*="exportSelectedRecordsCSV"]) {
+        gap: 6px;
     }
 
-    .home-bottom-buttons button {
-        padding: 8px 11px;
+    #printCsvPage div:has(> button[onclick*="printSelectedRecords"]):has(> button[onclick*="downloadSelectedRecordsExcel"]):has(> button[onclick*="exportSelectedRecordsCSV"]) > button {
         font-size: 11px;
+        padding: 12px 4px;
     }
 }
