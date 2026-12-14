@@ -92,7 +92,7 @@ const churchData = {
     },
 
     "Region 6": {
-        "District 1": ["Bobongon, Santo Tomas"],
+        "District 1": ["Bobongon, Santo Tomas","Tibal og , Santo Tomas"],
         "District 2": [],
         "District 3": [],
         "District 4": [],
@@ -657,40 +657,97 @@ document.getElementById("createAccountForm").addEventListener("submit", async fu
     }
 });
 
+
 /* ==================================================
    ADMIN ACCOUNT MANAGEMENT FUNCTION
 ================================================== */
 
 async function callAccountFunction(action, details = {}) {
-    const { data, error } = await supabaseClient.functions.invoke(
-        "cog-user-management",
-        {
-            body: {
-                action,
-                ...details
+    try {
+        // Get the current authenticated session
+        let { data: sessionData, error: sessionError } =
+            await supabaseClient.auth.getSession();
+
+        if (sessionError) throw sessionError;
+
+        let session = sessionData.session;
+
+        if (!session) {
+            throw new Error(
+                "No active login session. Please log in again."
+            );
+        }
+
+        // Refresh the session if necessary
+        const { data: refreshedData, error: refreshError } =
+            await supabaseClient.auth.refreshSession();
+
+        if (!refreshError && refreshedData.session) {
+            session = refreshedData.session;
+        }
+
+        if (!session.access_token) {
+            throw new Error(
+                "Unable to get login access token. Please log in again."
+            );
+        }
+
+        // Verify the current user
+        const { data: userData, error: userError } =
+            await supabaseClient.auth.getUser(session.access_token);
+
+        if (userError) throw userError;
+
+        if (!userData.user) {
+            throw new Error("Unable to verify your admin account.");
+        }
+
+        if (userData.user.id !== currentUser?.id) {
+            throw new Error(
+                "Your login session changed. Please log in again."
+            );
+        }
+
+        // Call the Edge Function with explicit Authorization
+        const { data, error } =
+            await supabaseClient.functions.invoke(
+                "cog-user-management",
+                {
+                    body: {
+                        action,
+                        ...details
+                    },
+                    headers: {
+                        Authorization: `Bearer ${session.access_token}`
+                    }
+                }
+            );
+
+        if (error) {
+            let message = error.message;
+
+            if (error.context) {
+                try {
+                    const response = await error.context.json();
+                    message = response.error || message;
+                } catch (_) {}
             }
-        }
-    );
 
-    if (error) {
-        let message = error.message;
-
-        if (error.context) {
-            try {
-                const response = await error.context.json();
-                message = response.error || message;
-            } catch (_) {}
+            throw new Error(message);
         }
 
-        throw new Error(message);
-    }
+        if (data?.error) {
+            throw new Error(data.error);
+        }
 
-    if (data?.error) {
-        throw new Error(data.error);
-    }
+        return data;
 
-    return data;
+    } catch (error) {
+        console.error("Account function error:", error);
+        throw error;
+    }
 }
+
 
 /* ==================================================
    SHOW / HIDE PASSWORD
